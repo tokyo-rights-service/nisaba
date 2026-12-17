@@ -33,7 +33,14 @@ impl Editor {
     pub(crate) fn seere_owner(&self) -> Result<Option<Entity<Self>>> {
         self.projection
             .as_ref()
-            .map(|v| v.owner.upgrade().context("窓が閉じられました"))
+            .map(|v| {
+                v.owner.upgrade().context(tr!(
+                    "窓が閉じられました",
+                    "Window closed",
+                    "窗口已关闭",
+                    "창이 닫혔습니다"
+                ))
+            })
             .transpose()
     }
 
@@ -42,8 +49,12 @@ impl Editor {
             return Ok(self.tab());
         };
         let owner = owner.read(cx);
-        let index =
-            tab_index(&owner.tabs, self.doc().revision()).context("文書が閉じられました")?;
+        let index = tab_index(&owner.tabs, self.doc().revision()).context(tr!(
+            "文書が閉じられました",
+            "Document closed",
+            "文档已关闭",
+            "문서가 닫혔습니다"
+        ))?;
         Ok(&owner.tabs[index])
     }
 
@@ -59,7 +70,15 @@ impl Editor {
         if self.panel.is_none() {
             self.ready_to_close(cx)?;
         }
-        ensure!(!self.macros.recording, "先に記録を停止してください");
+        ensure!(
+            !self.macros.recording,
+            tr!(
+                "先に記録を停止してください",
+                "Stop recording first",
+                "请先停止录制",
+                "먼저 기록을 중지하세요"
+            )
+        );
         let mut result = Ok(());
         // Reuse the version, composition and modal guards of table editing.
         // Saves run against the canonical session and do not edit the stage.
@@ -110,17 +129,32 @@ impl Editor {
         let handle = g
             .handle
             .and_then(|h| h.downcast::<detached::SourceWindow>())
-            .context("別窓の表示後に再試行してください")?;
+            .context(tr!(
+                "別窓の表示後に再試行してください",
+                "Try again when the separate window opens",
+                "请在独立窗口显示后重试",
+                "별도 창이 열리면 다시 시도하세요"
+            ))?;
         let w = handle.read(cx)?;
         let view = w
             .format
             .as_ref()
-            .context("別窓の表示後に再試行してください")?
+            .context(tr!(
+                "別窓の表示後に再試行してください",
+                "Try again when the separate window opens",
+                "请在独立窗口显示后重试",
+                "별도 창이 열리면 다시 시도하세요"
+            ))?
             .clone();
         let v = view.read(cx);
         ensure!(
             !w.tools_busy(cx) && !v.macros.recording && !v.macros.playing() && !g.composing(cx),
-            "別窓での操作を完了してから再試行してください"
+            tr!(
+                "別窓での操作を完了してから再試行してください",
+                "Finish the action in the separate window and try again",
+                "请完成独立窗口中的操作后重试",
+                "별도 창에서 작업을 완료한 후 다시 시도하세요"
+            )
         );
         let input = g.items[i].input.clone();
         let peer = self
@@ -128,8 +162,21 @@ impl Editor {
             .peers
             .iter_mut()
             .find(|p| p.input == input)
-            .context("表示が閉じられました")?;
-        ensure!(peer.current(tab.file.document()), "別窓の原文を更新中です");
+            .context(tr!(
+                "表示が閉じられました",
+                "View closed",
+                "视图已关闭",
+                "보기가 닫혔습니다"
+            ))?;
+        ensure!(
+            peer.current(tab.file.document()),
+            tr!(
+                "別窓の原文を更新中です",
+                "Updating source in the separate window…",
+                "正在更新独立窗口中的源文本…",
+                "별도 창의 원문 업데이트 중…"
+            )
+        );
         let version = tab.file.document().revision();
         let update = if let Some(incoming) = incoming {
             let mut format = peer.format.clone().unwrap_or_else(|| Format::from(tab));
@@ -197,7 +244,13 @@ impl Editor {
                         v.refresh_rows(cx);
                         v.refresh_json(cx);
                         v.refresh_preview(cx);
-                        v.notice = "seere から開きました".into();
+                        v.notice = tr!(
+                            "seere から開きました",
+                            "Opened from seere",
+                            "已从 seere 打开",
+                            "seere에서 열었습니다"
+                        )
+                        .into();
                     }
                     cx.notify();
                 });

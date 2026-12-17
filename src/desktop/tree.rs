@@ -50,12 +50,24 @@ pub const MAX_LABEL_BYTES: usize = 16 * 1024;
 
 pub fn label(n: &Node, mode: Mode) -> String {
     let path = if n.path.len() > MAX_LABEL_BYTES {
-        "長いパスを省略（パスをコピーで全文を取得）"
+        tr!(
+            "長いパスを省略（パスをコピーで全文を取得）",
+            "Long path hidden. Use Copy path for the full path.",
+            "长路径已省略。使用“复制路径”获取完整路径。",
+            "긴 경로 생략. ‘경로 복사’로 전체 경로를 가져오세요"
+        )
     } else {
         &n.path
     };
     if mode.dialect().is_some_and(Dialect::lines) {
-        format!("{} 行　{}", n.line, path)
+        trf!(
+            "{} 行　{}",
+            "Ln {}  {}",
+            "第 {} 行　{}",
+            "{}행　{}",
+            n.line,
+            path
+        )
     } else {
         path.to_owned()
     }
@@ -238,7 +250,12 @@ impl Editor {
 
     pub fn json_action(&mut self, action: Action, cx: &mut Context<Self>) -> Result<()> {
         let mode = self.tab().mode;
-        mode.dialect().context("JSON 表示のみ")?;
+        mode.dialect().context(tr!(
+            "JSON 表示に切り替えてください",
+            "Switch to JSON view",
+            "请切换到 JSON 视图",
+            "JSON 보기로 전환하세요"
+        ))?;
         if let Action::Layout(layout) = action {
             self.tab_mut().tree.layout = layout;
             self.follow_json(self.input.read(cx).state());
@@ -247,23 +264,41 @@ impl Editor {
         }
         ensure!(
             self.tree.key == Some((self.doc().revision(), mode)) && self.tree.index.is_some(),
-            "解析中です"
+            tr!("解析中です", "Parsing…", "正在解析…", "분석 중…")
         );
         match action {
             Action::Layout(_) => unreachable!(),
             Action::CopyPath | Action::Edit => {
-                let n = self
-                    .json_node()
-                    .context("原文またはツリーで値を選択してください")?;
+                let n = self.json_node().context(tr!(
+                    "原文またはツリーで値を選択してください",
+                    "Select a value in the source or tree",
+                    "请在源文本或树中选择值",
+                    "원문 또는 트리에서 값을 선택하세요"
+                ))?;
                 if matches!(action, Action::CopyPath) {
                     let warning = n.duplicate;
                     cx.write_to_clipboard(ClipboardItem::new_string(n.path.clone()));
                     self.notice = if warning {
-                        "パスをコピーしました。重複キーのためパスだけでは特定できません"
+                        tr!(
+                            "パスをコピーしました。重複キーのためパスだけでは特定できません",
+                            "Path copied. Duplicate keys make this path ambiguous.",
+                            "已复制路径。由于键重复，无法仅凭路径唯一定位。",
+                            "경로를 복사했습니다. 중복 키가 있어 경로만으로 구별할 수 없습니다"
+                        )
                     } else if mode.dialect().is_some_and(Dialect::lines) {
-                        "行内パスをコピーしました"
+                        tr!(
+                            "行内パスをコピーしました",
+                            "Path within the line copied",
+                            "已复制行内路径",
+                            "행 내 경로를 복사했습니다"
+                        )
                     } else {
-                        "パスをコピーしました"
+                        tr!(
+                            "パスをコピーしました",
+                            "Path copied",
+                            "已复制路径",
+                            "경로를 복사했습니다"
+                        )
                     }
                     .into();
                 } else {
@@ -275,7 +310,15 @@ impl Editor {
             Action::Issue(next) => {
                 let index = self.tree.index.as_mut().unwrap();
                 let count = index.data.issues.len();
-                ensure!(count > 0, "問題は見つかりませんでした");
+                ensure!(
+                    count > 0,
+                    tr!(
+                        "問題は見つかりませんでした",
+                        "No issues found",
+                        "未发现问题",
+                        "문제가 없습니다"
+                    )
+                );
                 if next {
                     index.issue = (index.issue + 1) % count;
                 }
@@ -383,7 +426,13 @@ impl Editor {
                         self.pick_node(rev, first, Pick::Select, w, cx);
                     }
                     "enter" | "f2" => {
-                        self.notice = "ツリーで値を選択してください".into();
+                        self.notice = tr!(
+                            "ツリーで値を選択してください",
+                            "Select a value in the tree",
+                            "请在树中选择值",
+                            "트리에서 값을 선택하세요"
+                        )
+                        .into();
                         cx.notify();
                     }
                     _ => return false,

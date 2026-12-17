@@ -254,7 +254,15 @@ fn request(cx: &mut App, topology: bool) {
         let moves = cx.update(plan);
         for (handle, frame) in moves {
             if let Err(error) = apply(handle, frame, cx) {
-                eprintln!("画面の変更に伴うウィンドウ調整に失敗しました（{error}）");
+                eprintln!(
+                    "{}",
+                    trf!(
+                        "画面の変更に伴うウィンドウ調整に失敗しました（{error}）",
+                        "Could not adjust the window after a display change ({error})",
+                        "显示器变更后调整窗口失败（{error}）",
+                        "화면 변경 후 창을 조정하지 못했습니다({error})"
+                    )
+                );
             }
         }
     });

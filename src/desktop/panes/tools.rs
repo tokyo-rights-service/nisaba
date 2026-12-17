@@ -77,7 +77,13 @@ impl Editor {
                 k.filter(cx);
             }
             k.pending = None;
-            k.message = "キー割当またはマクロが更新されました。対象を確認してください".into();
+            k.message = tr!(
+                "キー割当またはマクロが更新されました。対象を確認してください",
+                "Key bindings or macros updated. Check the target.",
+                "快捷键或宏已更新。请确认目标。",
+                "키 할당 또는 매크로가 바뀌었습니다. 대상을 확인하세요"
+            )
+            .into();
         }
     }
 
@@ -110,14 +116,29 @@ impl Editor {
                     .document()
                     .history_cursor(matches!(cmd, Command::Redo))
                     .is_none()
-                    .then_some("履歴なし")
+                    .then_some(tr!("履歴なし", "No history", "无历史记录", "기록 없음"))
             }
-            Command::Cycle(_) if group.items.len() == 1 => Some("タブが1つ"),
-            Command::View(Action::Focus | Action::Single) if group.split.is_none() => {
-                Some("分割中のみ")
+            Command::Cycle(_) if group.items.len() == 1 => Some(tr!(
+                "タブが1つ",
+                "Only one tab",
+                "只有一个标签页",
+                "탭이 하나뿐입니다"
+            )),
+            Command::View(Action::Focus | Action::Single) if group.split.is_none() => Some(tr!(
+                "分割中のみ",
+                "Split view only",
+                "仅限拆分视图",
+                "분할 보기 전용"
+            )),
+            Command::Workspace(Workspace::Reopen) if group.closed.is_empty() => {
+                Some(tr!("履歴なし", "No history", "无历史记录", "기록 없음"))
             }
-            Command::Workspace(Workspace::Reopen) if group.closed.is_empty() => Some("履歴なし"),
-            Command::Recovery => Some("主画面から実行"),
+            Command::Recovery => Some(tr!(
+                "主画面から実行",
+                "Use the main window",
+                "请在主窗口执行",
+                "기본 창에서 실행"
+            )),
             _ => None,
         }
     }
@@ -159,7 +180,13 @@ impl Editor {
                     | Command::Save
             )
         {
-            self.macros.status = "この操作の前に記録を停止してください".into();
+            self.macros.status = tr!(
+                "この操作の前に記録を停止してください",
+                "Stop recording before this action",
+                "执行此操作前请停止录制",
+                "이 작업을 실행하기 전에 기록을 중지하세요"
+            )
+            .into();
             cx.notify();
             return;
         }
@@ -203,7 +230,13 @@ impl Editor {
                 ) && !self.macros.recording
                 {
                     self.adopt_catalog(owner.read(cx), cx);
-                    self.macros.status = "マクロ一覧を更新しました。対象を確認してください".into();
+                    self.macros.status = tr!(
+                        "マクロ一覧を更新しました。対象を確認してください",
+                        "Macro list updated. Check the target.",
+                        "宏列表已更新。请确认目标。",
+                        "매크로 목록을 업데이트했습니다. 대상을 확인하세요"
+                    )
+                    .into();
                     self.macros.visible = true;
                     cx.notify();
                     return;
@@ -252,7 +285,12 @@ impl Editor {
                         action,
                         Key::Palette | Key::Choose(_) | Key::Accept | Key::Close | Key::Back
                     ),
-                    "マクロを記録中です"
+                    tr!(
+                        "マクロを記録中です",
+                        "Recording a macro",
+                        "正在录制宏",
+                        "매크로 기록 중"
+                    )
                 );
             }
             let editor = owner.read(cx);
@@ -266,7 +304,12 @@ impl Editor {
                 editor.ready_to_close(cx)?;
                 ensure!(
                     editor.confirm.is_none() && !editor.macros.recording,
-                    "主画面の操作を完了してください"
+                    tr!(
+                        "主画面の操作を完了してください",
+                        "Finish the action in the main window",
+                        "请完成主窗口中的操作",
+                        "기본 창에서 작업을 완료하세요"
+                    )
                 );
             }
             let previous = self.keyboard.generation.clone();
@@ -305,7 +348,15 @@ impl Editor {
         let id = v.id;
         let source = v.source.clone();
         let result = owner.update(cx, |editor, cx| -> Result<(usize, usize)> {
-            ensure!(editor.views.editing == Some(id), "再生元が変わりました");
+            ensure!(
+                editor.views.editing == Some(id),
+                tr!(
+                    "再生元が変わりました",
+                    "Playback source changed",
+                    "回放源已更改",
+                    "재생 원본이 바뀌었습니다"
+                )
+            );
             editor.views.editing = None;
             cx.notify();
             let p = editor
@@ -313,8 +364,18 @@ impl Editor {
                 .peers
                 .iter_mut()
                 .find(|p| p.input == source)
-                .context("表示が閉じられました")?;
-            let index = tab_index(&editor.tabs, p.revision).context("再生元が閉じられました")?;
+                .context(tr!(
+                    "表示が閉じられました",
+                    "View closed",
+                    "视图已关闭",
+                    "보기가 닫혔습니다"
+                ))?;
+            let index = tab_index(&editor.tabs, p.revision).context(tr!(
+                "再生元が閉じられました",
+                "Playback source closed",
+                "回放源已关闭",
+                "재생 원본이 닫혔습니다"
+            ))?;
             let tab = &mut editor.tabs[index];
             let doc = tab.file.document();
             let before = doc.revision();
@@ -341,9 +402,15 @@ impl Editor {
             Ok((line, cursor.head))
         });
         self.macros.status = match result {
-            Ok((line, at)) => format!(
+            Ok((line, at)) => trf!(
                 "{}　再生 {} 回　{} 行目（UTF-8 {} B）",
-                report.reason, report.completed, line, at
+                "{}  Played {} times  Ln {} (UTF-8 {} B)",
+                "{}　回放 {} 次　第 {} 行（UTF-8 {} B）",
+                "{}　{}회 재생　{}행(UTF-8 {} B)",
+                report.reason,
+                report.completed,
+                line,
+                at
             ),
             Err(e) => e.to_string(),
         };

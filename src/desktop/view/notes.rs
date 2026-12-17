@@ -1,5 +1,5 @@
 use super::*;
-use crate::scrollbar::{horizontal, tracked};
+use crate::scrollbar::{THICKNESS, horizontal, tracked};
 use markdown::{
     edit::Action as Edit,
     paste::Align,
@@ -52,14 +52,44 @@ impl Editor {
                     .child(icons::icon(glyph, 16., 0x352f27)),
             );
         }
-        row = row.child(tool(cx, "表として貼り付け", M::Paste, false));
+        row = row.child(tool(
+            cx,
+            tr!(
+                "表として貼り付け",
+                "Paste as table",
+                "粘贴为表格",
+                "표로 붙여넣기"
+            ),
+            M::Paste,
+            false,
+        ));
         if self.tab().md.layout != Layout::Split {
-            row = row.child(tool(cx, "目次", M::Outline, false));
+            row = row.child(tool(
+                cx,
+                tr!("目次", "Outline", "目录", "개요"),
+                M::Outline,
+                false,
+            ));
             if let Some(reason) = self.tab().md.manual {
                 row = row
-                    .child(reason)
-                    .child(tool(cx, "更新", M::Refresh, false))
-                    .child(tool(cx, "自動に戻す", M::Automatic, false));
+                    .child(reason.label())
+                    .child(tool(
+                        cx,
+                        tr!("更新", "Refresh", "刷新", "새로 고침"),
+                        M::Refresh,
+                        false,
+                    ))
+                    .child(tool(
+                        cx,
+                        tr!(
+                            "自動に戻す",
+                            "Resume auto",
+                            "恢复自动更新",
+                            "자동 갱신 재개"
+                        ),
+                        M::Automatic,
+                        false,
+                    ));
             }
         }
         horizontal("markdown-tools", row.min_w_full().whitespace_nowrap())
@@ -75,7 +105,11 @@ impl Editor {
             .text_color(rgb(OLIVE))
             .child(tool(
                 cx,
-                if md.outline { "本文へ" } else { "目次" },
+                if md.outline {
+                    tr!("本文へ", "Preview", "预览", "미리 보기")
+                } else {
+                    tr!("目次", "Outline", "目录", "개요")
+                },
                 M::Outline,
                 md.outline,
             ))
@@ -83,25 +117,56 @@ impl Editor {
                 div()
                     .flex_shrink_0()
                     .child(if self.preview.pending.is_some() {
-                        "更新中…".to_string()
+                        tr!("更新中…", "Updating…", "正在更新…", "갱신 중…").to_string()
                     } else if let Some(reason) = md.manual {
-                        format!(
+                        trf!(
                             "手動 · {} · {}",
-                            reason,
-                            self.preview
-                                .revision
-                                .map_or("未更新".to_owned(), |r| format!("版 {}", r.sequence()))
+                            "Manual · {} · {}",
+                            "手动 · {} · {}",
+                            "수동 · {} · {}",
+                            reason.label(),
+                            self.preview.revision.map_or(
+                                tr!("未更新", "Not updated", "未更新", "갱신 전").to_owned(),
+                                |r| trf!("版 {}", "Rev. {}", "版本 {}", "버전 {}", r.sequence())
+                            )
                         )
                     } else if md.outline {
-                        format!("見出し　{} 件", self.preview.headings.len())
+                        trf!(
+                            "見出し　{} 件",
+                            "Headings  {}",
+                            "标题　{} 个",
+                            "제목　{}개",
+                            self.preview.headings.len()
+                        )
                     } else {
-                        "プレビュー　·　クリックで原文へ".to_owned()
+                        tr!(
+                            "プレビュー　·　クリックで原文へ",
+                            "Preview · Click for source",
+                            "预览 · 点击查看源文本",
+                            "미리 보기 · 클릭하여 원문 보기"
+                        )
+                        .to_owned()
                     }),
             )
             .child(div().flex_1())
-            .child(tool(cx, "更新", M::Refresh, false));
+            .child(tool(
+                cx,
+                tr!("更新", "Refresh", "刷新", "새로 고침"),
+                M::Refresh,
+                false,
+            ));
         if md.manual.is_some() {
-            header = header.child(tool(cx, "自動に戻す", M::Automatic, false));
+            header = header.child(tool(
+                cx,
+                tr!(
+                    "自動に戻す",
+                    "Resume auto",
+                    "恢复自动更新",
+                    "자동 갱신 재개"
+                ),
+                M::Automatic,
+                false,
+            ));
         }
         let mut body = div()
             .id("markdown-preview")
@@ -113,12 +178,12 @@ impl Editor {
         if let Some(rev) = self.preview.revision {
             if md.outline {
                 if self.preview.headings.is_empty() {
-                    body = body.child(
-                        div()
-                            .p_4()
-                            .text_color(rgb(MUTED))
-                            .child("見出しがありません"),
-                    );
+                    body = body.child(div().p_4().text_color(rgb(MUTED)).child(tr!(
+                        "見出しがありません",
+                        "No headings",
+                        "没有标题",
+                        "제목이 없습니다"
+                    )));
                 }
                 let outline = aux_list::rows(
                     "markdown-outline",
@@ -146,7 +211,7 @@ impl Editor {
                                     }))
                                     .child(div().flex_shrink_0().child(
                                         if b.text.len() > md::MAX_LINE_BYTES {
-                                            md::OMITTED_LINE.to_owned()
+                                            md::omitted_line().to_owned()
                                         } else {
                                             b.text.replace('\n', " ")
                                         },
@@ -167,15 +232,19 @@ impl Editor {
                 .w_full()
                 .h_full()
                 .min_w(self.preview.table_width.max(self.preview.code_width));
-                body = body.child(
-                    tracked(
-                        "markdown-body",
-                        div().flex().pb(px(7.)).child(preview),
-                        &self.preview.horizontal,
+                body = body
+                    .relative()
+                    .pr(px(THICKNESS))
+                    .child(
+                        tracked(
+                            "markdown-body",
+                            div().flex().pb(px(THICKNESS)).child(preview),
+                            &self.preview.horizontal,
+                        )
+                        .flex_1()
+                        .w_full(),
                     )
-                    .flex_1()
-                    .w_full(),
-                );
+                    .child(self.markdown_scrollbar(cx));
             }
         }
         div()
@@ -192,6 +261,34 @@ impl Editor {
                     .flex_shrink_0(),
             )
             .child(body)
+    }
+
+    fn markdown_scrollbar(&self, cx: &Context<Self>) -> impl IntoElement {
+        let grab = self.preview.vertical_grab.clone();
+        let scroll = cx.processor(|s, offset, _, cx| s.scroll_preview(offset, cx));
+        canvas(
+            cx.processor(|s, bounds: Bounds<Pixels>, w, cx| {
+                let (max, offset) = s.preview_scroll_range(w, cx);
+                let height = f32::from(bounds.size.height);
+                (max > 0. && height > 0.).then(|| {
+                    let (top, len) = scrollbar::thumb(height, height + max, offset);
+                    let hit = w.insert_hitbox(bounds, HitboxBehavior::BlockMouseExceptScroll);
+                    (hit, max, top, len)
+                })
+            }),
+            move |_, layout, w, _| {
+                if let Some((hit, max, top, len)) = layout {
+                    scrollbar::paint_vertical(hit, max, top, len, grab, w, scroll);
+                } else {
+                    grab.set(None);
+                }
+            },
+        )
+        .absolute()
+        .right_0()
+        .top_0()
+        .bottom(px(THICKNESS))
+        .w(px(THICKNESS))
     }
 }
 
@@ -382,7 +479,7 @@ fn paragraph(
                     skipped = 0;
                 }
                 let content = if cell.len() > md::MAX_LINE_BYTES && !cell.contains('\n') {
-                    StyledText::new(md::OMITTED_LINE)
+                    StyledText::new(md::omitted_line())
                 } else {
                     StyledText::new(cell.clone()).with_highlights(
                         b.spans[b.spans.partition_point(|s| s.range.start < start)..]
@@ -464,7 +561,13 @@ fn sample(id: &'static str, label: &str, text: &str) -> Div {
         );
     for line in text.lines().take(4) {
         box_ = box_.child(div().child(if line.len() > md::MAX_LINE_BYTES {
-            "長い行の見本を省略（貼り付け内容は保持）".to_owned()
+            tr!(
+                "長い行の見本を省略（貼り付け内容は保持）",
+                "Long line hidden in preview. The full line will be pasted.",
+                "预览中省略了长行，粘贴时会保留完整内容。",
+                "미리 보기에서 긴 줄을 생략했습니다. 붙여넣을 때는 전체 내용이 유지됩니다."
+            )
+            .to_owned()
         } else {
             line.replace('\t', " ⇥ ")
         }));
@@ -480,38 +583,68 @@ pub(super) fn paste_card(p: &md::Paste, cx: &Context<Editor>) -> Div {
             .gap_1()
             .child(tool(cx, "CSV", M::Delimiter(','), p.delimiter == ','))
             .child(tool(cx, "TSV", M::Delimiter('\t'), p.delimiter == '\t'))
-            .child(tool(cx, "先頭行を見出しにする", M::Header, p.header)),
+            .child(tool(
+                cx,
+                tr!(
+                    "先頭行を見出しにする",
+                    "First row as header",
+                    "首行作为表头",
+                    "첫 행을 머리글로 사용"
+                ),
+                M::Header,
+                p.header,
+            )),
     );
     let mut align = div().flex().flex_wrap().gap_1();
     for (name, a) in [
-        ("指定なし", Align::Default),
-        ("左寄せ", Align::Left),
-        ("中央", Align::Center),
-        ("右寄せ", Align::Right),
+        (tr!("指定なし", "Default", "默认", "기본값"), Align::Default),
+        (tr!("左寄せ", "Left", "左对齐", "왼쪽"), Align::Left),
+        (tr!("中央", "Center", "居中", "가운데"), Align::Center),
+        (tr!("右寄せ", "Right", "右对齐", "오른쪽"), Align::Right),
     ] {
         align = align.child(tool(cx, name, M::Alignment(a), p.align == a));
     }
-    card = card
-        .child(align)
-        .child(sample("paste-source", "変換前　·　先頭 4 行", &p.source));
+    card = card.child(align).child(sample(
+        "paste-source",
+        tr!(
+            "変換前　·　先頭 4 行",
+            "Before · First 4 lines",
+            "转换前 · 前 4 行",
+            "변환 전 · 처음 4줄"
+        ),
+        &p.source,
+    ));
     match &p.converted {
         Ok(c) => {
             card = card.child(sample(
                 "paste-result",
-                &format!("変換後　·　入力 {} 行 × {} 列", c.rows, c.columns),
+                &trf!(
+                    "変換後　·　入力 {} 行 × {} 列",
+                    "After · Input {} rows × {} columns",
+                    "转换后 · 输入 {} 行 × {} 列",
+                    "변환 후 · 입력 {}행 × {}열",
+                    c.rows,
+                    c.columns
+                ),
                 &c.markdown,
             ));
             if c.has_spaces {
-                card = card.child(
-                    div()
-                        .text_color(rgb(BROWN))
-                        .child("セル前後の空白が表示で省略される場合があります"),
-                );
+                card = card.child(div().text_color(rgb(BROWN)).child(tr!(
+                    "セル前後の空白が表示で省略される場合があります",
+                    "Leading and trailing spaces may be hidden in the table.",
+                    "表格可能会隐藏单元格首尾的空格。",
+                    "셀 앞뒤의 공백이 표에서 보이지 않을 수 있습니다."
+                )));
             }
             if c.has_breaks {
                 card = card.child(tool(
                     cx,
-                    "セル内改行を <br> に変換する",
+                    tr!(
+                        "セル内改行を <br> に変換する",
+                        "Convert line breaks in cells to <br>",
+                        "将单元格内的换行符转换为 <br>",
+                        "셀 안의 줄 바꿈을 <br>로 변환"
+                    ),
                     M::Breaks,
                     p.breaks,
                 ));

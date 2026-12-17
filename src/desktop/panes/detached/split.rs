@@ -32,7 +32,12 @@ impl Editor {
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let g = self.views.group_mut(id).context("窓が閉じられました")?;
+        let g = self.views.group_mut(id).context(tr!(
+            "窓が閉じられました",
+            "Window closed",
+            "窗口已关闭",
+            "창이 닫혔습니다"
+        ))?;
         let origin = g.input().clone();
         if let Some(side) = &mut g.split
             && (side.origin == origin || side.input.read(cx).focused(w))
@@ -40,11 +45,26 @@ impl Editor {
             side.below = below;
             return Ok(());
         }
-        let peer = self.views.peer(&origin).context("タブが閉じられました")?;
-        let i = tab_index(&self.tabs, peer.revision).context("文書が閉じられました")?;
+        let peer = self.views.peer(&origin).context(tr!(
+            "タブが閉じられました",
+            "Tab closed",
+            "标签页已关闭",
+            "탭이 닫혔습니다"
+        ))?;
+        let i = tab_index(&self.tabs, peer.revision).context(tr!(
+            "文書が閉じられました",
+            "Document closed",
+            "文档已关闭",
+            "문서가 닫혔습니다"
+        ))?;
         ensure!(
             peer.current(self.tabs[i].file.document()),
-            "原文を更新中です"
+            tr!(
+                "原文を更新中です",
+                "Updating source…",
+                "正在更新源文本…",
+                "원문 업데이트 중…"
+            )
         );
         let state = peer.absolute(origin.read(cx));
         let page = peer.page.clone();
@@ -86,12 +106,18 @@ impl SourceWindow {
     // Toolbars belong to the tab pane. Bring the focused split's actual
     // document, page and selection there before opening a tool.
     pub(super) fn focus_tool_source(&self, w: &mut Window, cx: &mut Context<Self>) -> Result<()> {
-        let owner = self.owner.upgrade().context("窓が閉じられました")?;
-        let g = owner
-            .read(cx)
-            .views
-            .group(self.id)
-            .context("窓が閉じられました")?;
+        let owner = self.owner.upgrade().context(tr!(
+            "窓が閉じられました",
+            "Window closed",
+            "窗口已关闭",
+            "창이 닫혔습니다"
+        ))?;
+        let g = owner.read(cx).views.group(self.id).context(tr!(
+            "窓が閉じられました",
+            "Window closed",
+            "窗口已关闭",
+            "창이 닫혔습니다"
+        ))?;
         if g.current(w, cx) == g.input() {
             return Ok(());
         }
@@ -100,18 +126,42 @@ impl SourceWindow {
             let side = g.split.as_ref().unwrap();
             let origin = side.origin.clone();
             let input = side.input.clone();
-            let active = g
-                .items
-                .iter()
-                .position(|t| t.input == origin)
-                .context("分割元が閉じられました")?;
-            let peer = s.views.peer(&input).context("表示がありません")?;
-            let index = tab_index(&s.tabs, peer.revision).context("タブがありません")?;
+            let active = g.items.iter().position(|t| t.input == origin).context(tr!(
+                "分割元が閉じられました",
+                "Original pane closed",
+                "原窗格已关闭",
+                "원래 창이 닫혔습니다"
+            ))?;
+            let peer = s.views.peer(&input).context(tr!(
+                "表示がありません",
+                "No view available",
+                "没有可用视图",
+                "사용 가능한 보기가 없습니다"
+            ))?;
+            let index = tab_index(&s.tabs, peer.revision).context(tr!(
+                "タブがありません",
+                "No tabs",
+                "没有标签页",
+                "탭이 없습니다"
+            ))?;
             let tab = &s.tabs[index];
-            ensure!(peer.current(tab.file.document()), "文書を更新中です");
+            ensure!(
+                peer.current(tab.file.document()),
+                tr!(
+                    "文書を更新中です",
+                    "Updating document…",
+                    "正在更新文档…",
+                    "문서 업데이트 중…"
+                )
+            );
             ensure!(
                 input.read(cx).plain_selection(),
-                "分割先の矩形選択・複数選択を解除してください"
+                tr!(
+                    "分割先の矩形選択・複数選択を解除してください",
+                    "Clear rectangular or multiple selections in the second pane",
+                    "请取消第二个窗格中的矩形选区或多选",
+                    "두 번째 창에서 직사각형 선택 또는 다중 선택을 해제하세요"
+                )
             );
             let state = peer.absolute(input.read(cx));
             let page = peer.page.clone();
@@ -120,7 +170,12 @@ impl SourceWindow {
                 .peers
                 .iter_mut()
                 .find(|p| p.input == origin)
-                .context("表示がありません")?;
+                .context(tr!(
+                    "表示がありません",
+                    "No view available",
+                    "没有可用视图",
+                    "사용 가능한 보기가 없습니다"
+                ))?;
             if target.page == page && target.current(tab.file.document()) {
                 let local = input.read(cx).state();
                 target
@@ -297,14 +352,21 @@ impl SourceWindow {
                 .min_w_0()
                 .overflow_hidden()
         };
+        let active = self.format.as_ref().unwrap().read(cx).tab();
+        let upper = view::pane_minimum(active.mode, active.file.is_streamed(), true);
+        let lower = view::pane_minimum(Mode::Text, tab.file.is_streamed(), false);
         let first = wrap()
-            .flex_shrink_0()
-            .when(side.below, |d| d.h(ratio).w_full())
-            .when(!side.below, |d| d.w(ratio).h_full())
+            .when(side.below, |d| d.h(ratio).w_full().min_h(upper))
+            .when(!side.below, |d| d.flex_shrink_0().w(ratio).h_full())
             .child(scrollbar::strip(
                 "primary-bar",
                 row(!focused)
-                    .child(div().flex_grow_1().flex_shrink_0().child("選択中のタブ"))
+                    .child(div().flex_grow_1().flex_shrink_0().child(tr!(
+                        "選択中のタブ",
+                        "Current tab",
+                        "当前标签页",
+                        "현재 탭"
+                    )))
                     .child(control("−", Command::View(Action::Resize(-10)), cx))
                     .child(
                         div()
@@ -331,8 +393,11 @@ impl SourceWindow {
             .when(side.below, |d| d.h(px(5.)).w_full().cursor_row_resize())
             .when(!side.below, |d| d.w(px(5.)).h_full().cursor_col_resize())
             .on_drag(Divider(self.id), |d, _, _, cx| cx.new(|_| Divider(d.0)));
-        let name = format!(
+        let name = trf!(
             "原文　{}{}",
+            "Source  {}{}",
+            "源文本　{}{}",
+            "원문　{}{}",
             tab.title(),
             if tab.file.document().dirty() {
                 " ●"
@@ -340,25 +405,37 @@ impl SourceWindow {
                 ""
             }
         );
-        let mut second = wrap().flex_1().child(scrollbar::strip(
-            "secondary-bar",
-            row(focused)
-                .child(div().flex_grow_1().flex_shrink_0().child(name))
-                .child(control("切替", Command::View(Action::Focus), cx))
-                .child(control("解除", Command::View(Action::Single), cx)),
-            34.,
-        ));
+        let mut second =
+            wrap()
+                .flex_1()
+                .when(side.below, |d| d.min_h(lower))
+                .child(scrollbar::strip(
+                    "secondary-bar",
+                    row(focused)
+                        .child(div().flex_grow_1().flex_shrink_0().child(name))
+                        .child(control(
+                            tr!("切替", "Switch", "切换", "전환"),
+                            Command::View(Action::Focus),
+                            cx,
+                        ))
+                        .child(control(
+                            tr!("解除", "Unsplit", "取消拆分", "분할 해제"),
+                            Command::View(Action::Single),
+                            cx,
+                        )),
+                    34.,
+                ));
         if tab.file.is_streamed() {
             let mut line = row(false);
-            for (label, m) in pages::MOVES {
+            for (label, m) in pages::moves() {
                 line = line.child(control(label, Command::SidePage(Some(m)), cx));
             }
             if tab.has_more() {
                 line = line.child(control(
                     if tab.loading.task.is_some() {
-                        "一時停止"
+                        tr!("一時停止", "Pause", "暂停", "일시 정지")
                     } else {
-                        "再開"
+                        tr!("再開", "Resume", "继续", "계속")
                     },
                     Command::SidePage(None),
                     cx,
@@ -392,5 +469,6 @@ impl SourceWindow {
                         .child(side.input.clone()),
                 ),
             )
+            .when(side.below, |d| scrollbar::stack(d, upper + lower + px(5.)))
     }
 }

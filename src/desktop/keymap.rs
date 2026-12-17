@@ -7,7 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 pub type Map = BTreeMap<String, Vec<String>>;
 
 const VERSION: u8 = 1;
-const INVALID: &str = "キー割当のファイル形式が不正です";
+fn invalid() -> &'static str {
+    tr!(
+        "キー割当のファイル形式が不正です",
+        "Invalid shortcut file format",
+        "快捷键文件格式无效",
+        "단축키 파일 형식이 잘못되었습니다"
+    )
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,19 +43,35 @@ pub fn encode(map: &Map) -> Result<Vec<u8>> {
         version: VERSION,
         bindings,
     })
-    .map_err(|_| anyhow!(INVALID))
+    .map_err(|_| anyhow!(invalid()))
 }
 
 fn decode(bytes: &[u8]) -> Result<Map> {
     // Serde diagnostics can include fragments of an imported file.
-    let file: File = serde_json::from_slice(bytes).map_err(|_| anyhow!(INVALID))?;
-    ensure!(file.version == VERSION, "キー割当の形式版が未対応です");
+    let file: File = serde_json::from_slice(bytes).map_err(|_| anyhow!(invalid()))?;
+    ensure!(
+        file.version == VERSION,
+        tr!(
+            "キー割当の形式版が未対応です",
+            "Unsupported shortcut format version",
+            "不支持此快捷键格式版本",
+            "지원하지 않는 단축키 형식 버전입니다"
+        )
+    );
     let mut map = Map::new();
     for Binding { id, keys } in file.bindings {
-        ensure!(!id.is_empty() && !id.chars().any(char::is_control), INVALID);
+        ensure!(
+            !id.is_empty() && !id.chars().any(char::is_control),
+            invalid()
+        );
         ensure!(
             map.insert(id, keys).is_none(),
-            "キー割当の項目が重複しています"
+            tr!(
+                "キー割当の項目が重複しています",
+                "Duplicate shortcut entry",
+                "快捷键条目重复",
+                "단축키 항목이 중복되었습니다"
+            )
         );
     }
     Ok(map)
@@ -64,7 +87,12 @@ fn check(map: &Map) -> Result<()> {
     for key in map.values().flatten() {
         ensure!(
             !key.is_empty() && used.insert(key),
-            "キー割当が重複しています"
+            tr!(
+                "キー割当が重複しています",
+                "Duplicate shortcut",
+                "快捷键重复",
+                "단축키가 중복되었습니다"
+            )
         );
     }
     Ok(())
@@ -89,7 +117,12 @@ pub fn load(bytes: &[u8], defaults: &Map, valid: fn(&str) -> bool) -> Result<Map
     for (id, keys) in saved {
         ensure!(
             keys.iter().all(|k| valid(k)),
-            "利用できないキーが保存されています"
+            tr!(
+                "利用できないキーが保存されています",
+                "Saved key is unavailable",
+                "保存的按键不可用",
+                "저장된 키를 사용할 수 없습니다"
+            )
         );
         if let Some(entry) = next.get_mut(&id) {
             *entry = keys;
@@ -106,7 +139,15 @@ pub fn owner<'a>(map: &'a Map, key: &str) -> Option<&'a str> {
 }
 
 pub fn assign(map: &Map, id: &str, keys: Vec<String>, reassign: bool) -> Result<Map> {
-    ensure!(map.contains_key(id), "割当先の機能がありません");
+    ensure!(
+        map.contains_key(id),
+        tr!(
+            "割当先の機能がありません",
+            "Command not found",
+            "找不到要分配的命令",
+            "지정할 명령이 없습니다"
+        )
+    );
     let mut next = map.clone();
     if reassign {
         for list in next.values_mut() {

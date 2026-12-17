@@ -175,7 +175,15 @@ impl Buffer {
     }
 
     fn split(&self, at: usize) -> Result<(Self, Self)> {
-        ensure!(at <= self.len(), "文書の範囲外です");
+        ensure!(
+            at <= self.len(),
+            tr!(
+                "文書の範囲外です",
+                "Outside the document",
+                "超出文档范围",
+                "문서 범위를 벗어났습니다"
+            )
+        );
         if at == 0 {
             return Ok((Self::default(), self.clone()));
         }
@@ -185,7 +193,15 @@ impl Buffer {
         match &self.0.as_ref().unwrap().body {
             Body::Piece { data, span } => {
                 let mid = span.start + at;
-                ensure!(data.is_char_boundary(mid), "文字の途中では分割できません");
+                ensure!(
+                    data.is_char_boundary(mid),
+                    tr!(
+                        "文字の途中では分割できません",
+                        "Cannot split a character",
+                        "无法在字符中间拆分",
+                        "문자 중간에서 나눌 수 없습니다"
+                    )
+                );
                 Ok((
                     Self::piece(data.clone(), span.start..mid),
                     Self::piece(data.clone(), mid..span.end),
@@ -203,7 +219,15 @@ impl Buffer {
     }
 
     pub fn replace(&self, span: Range<usize>, text: &str) -> Result<Self> {
-        ensure!(span.start <= span.end, "変更範囲が逆です");
+        ensure!(
+            span.start <= span.end,
+            tr!(
+                "変更範囲が逆です",
+                "Edit range is reversed",
+                "编辑范围的起止位置颠倒",
+                "편집 범위의 시작과 끝이 뒤바뀌었습니다"
+            )
+        );
         let (left, rest) = self.split(span.start)?;
         let (_, right) = rest.split(span.len())?;
         Ok(Self::join(
@@ -213,7 +237,15 @@ impl Buffer {
     }
 
     pub fn slice(&self, span: Range<usize>) -> Result<Self> {
-        ensure!(span.start <= span.end, "選択範囲が逆です");
+        ensure!(
+            span.start <= span.end,
+            tr!(
+                "選択範囲が逆です",
+                "Selection range is reversed",
+                "选择范围的起止位置颠倒",
+                "선택 범위의 시작과 끝이 뒤바뀌었습니다"
+            )
+        );
         self.split(span.start)?.1.split(span.len()).map(|(s, _)| s)
     }
 

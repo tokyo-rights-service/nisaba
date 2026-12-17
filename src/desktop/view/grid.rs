@@ -331,7 +331,13 @@ impl Editor {
         let local = rows.skip + span.start..rows.skip + span.end;
         self.confirm = None;
         self.notice = if range.is_none() {
-            "列がありません。適用すると区切りを追加します".into()
+            tr!(
+                "列がありません。適用すると区切りを追加します",
+                "Missing column. Applying adds the delimiter.",
+                "缺少此列。应用时会添加分隔符。",
+                "없는 열입니다. 적용하면 구분 기호가 추가됩니다."
+            )
+            .into()
         } else {
             String::new()
         };
@@ -481,7 +487,12 @@ impl Editor {
             Err(e) => return pane.child(div().p_3().child(e.to_string())),
         };
         let Some(table) = self.grid_index(rows, cx) else {
-            return pane.child(div().p_3().child("表を解析中…"));
+            return pane.child(div().p_3().child(tr!(
+                "表を解析中…",
+                "Reading table…",
+                "正在解析表格…",
+                "표 분석 중…"
+            )));
         };
         let state = self.input.read(cx).state();
         let selection = state.anchor.min(state.head);
@@ -556,12 +567,24 @@ impl Editor {
             .px_2()
             .text_xs()
             .text_color(rgb(OLIVE))
-            .when(simple, |d| d.child("単純区切り"))
+            .when(simple, |d| {
+                d.child(tr!(
+                    "単純区切り",
+                    "Simple delimiters",
+                    "简单分隔",
+                    "단순 구분"
+                ))
+            })
             .when(custom_header, |d| {
                 d.child(div().flex_shrink_0().child(if header == 0 {
-                    "見出しなし".into()
+                    tr!("見出しなし", "No header", "无表头", "머리글 없음").into()
                 } else {
-                    format!("{header} 行目が見出し")
+                    trf!(
+                        "{header} 行目が見出し",
+                        "Header row {header}",
+                        "第 {header} 行为表头",
+                        "머리글 {header}행"
+                    )
                 }))
             });
         if cols.last_start > 0 {
@@ -597,16 +620,20 @@ impl Editor {
             }
         }
         if let Some(issue) = &table.issue {
-            pane = pane.child(div().px_2().py_1().text_color(rgb(BROWN)).child(format!(
+            pane = pane.child(div().px_2().py_1().text_color(rgb(BROWN)).child(trf!(
                 "原文 {} 行目の引用を確認するか、単純区切りに切り替えてください",
+                "Check quotes on source line {} or use simple delimiters.",
+                "请检查源文本第 {} 行的引号，或切换到简单分隔。",
+                "원문 {}행의 따옴표를 확인하거나 단순 구분으로 전환하세요.",
                 rows.physical + issue.line
             )));
         }
-        let mut headings = bar()
-            .h(px(36.))
-            .bg(rgb(OAT))
-            .text_color(rgb(MUTED))
-            .child(div().w(px(gutter)).flex_shrink_0().child("行"));
+        let mut headings = bar().h(px(36.)).bg(rgb(OAT)).text_color(rgb(MUTED)).child(
+            div()
+                .w(px(gutter))
+                .flex_shrink_0()
+                .child(tr!("行", "Row", "行", "행")),
+        );
         let labels = header
             .checked_sub(rows.physical)
             .and_then(|l| table.row_at_line(l))
@@ -641,23 +668,31 @@ impl Editor {
             }),
         )
         .track_scroll(&self.grid_scroll)
-        .flex_1()
-        .min_h_0();
-        pane.child(list)
-            .when(show_tools, |d| {
-                d.child(scrollbar::strip("grid-tools", tools, 30.))
-            })
-            .when(pending, |d| {
-                d.child(
-                    div()
-                        .px_2()
-                        .text_color(rgb(MUTED))
-                        .child("未確定の行は原文で確認できます"),
-                )
-            })
-            .when(cols.last_start > 0, |d| {
-                d.child(column_scrollbar(cols, width, cx))
-            })
+        .size_full();
+        // Rows and headings have a matching right inset. The track stays in
+        // that inset and ends before the tools and the column scrollbar.
+        pane.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(list)
+                .child(scrollbar::list_track("records", &self.grid_scroll, None)),
+        )
+        .when(show_tools, |d| {
+            d.child(scrollbar::strip("grid-tools", tools, 30.))
+        })
+        .when(pending, |d| {
+            d.child(div().px_2().text_color(rgb(MUTED)).child(tr!(
+                "未確定の行は原文で確認できます",
+                "See the source for incomplete rows.",
+                "可在源文本中查看不完整的行。",
+                "미완성 행은 원문에서 확인하세요."
+            )))
+        })
+        .when(cols.last_start > 0, |d| {
+            d.child(column_scrollbar(cols, width, cx))
+        })
     }
 }
 

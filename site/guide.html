@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>nisaba の使い方</title>
-  <meta name="description" content="ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画像を選ぶと大きく表示できます。">
+  <meta name="description" content="ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画面例は英語表示です。画像を選ぶと拡大できます。">
   <meta property="og:title" content="nisaba の使い方">
-  <meta property="og:description" content="ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画像を選ぶと大きく表示できます。">
+  <meta property="og:description" content="ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画面例は英語表示です。画像を選ぶと拡大できます。">
   <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
   <meta property="og:url" content="https://nisaba.rights.tokyo/guide">
   <link rel="canonical" href="https://nisaba.rights.tokyo/guide">
@@ -35,13 +35,18 @@
     <section class="inner guide-head">
       <a href="index.html">← nisaba トップ</a>
       <h1>nisaba の使い方</h1>
-      <p>ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画像を選ぶと大きく表示できます。</p>
+      <p>ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画面例は英語表示です。画像を選ぶと拡大できます。</p>
       <div class="files">
         <strong>練習用ファイル</strong>
         <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
         <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
         <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
       </div>
+    </section>
+    <section class="inner tips" id="language">
+      <h2>表示言語を変更する</h2>
+      <p>右上の歯車から「設定」→「一般」→「表示言語」を開き、日本語・英語・簡体字中国語・韓国語から選びます。画面の言葉が読めないときは、設定の検索欄に <code>language</code> と入力してください。</p>
+      <p>既定の「OS に合わせる」では、Windows の表示言語に従い、対応していない言語なら英語で表示します。手動で選んだ言語はすべてのウィンドウに反映され、次の起動時にも引き継がれます。文書の内容やファイル名は変わりません。</p>
     </section>
     <section class="inner walk" id="table">
       <div>
@@ -84,8 +89,10 @@
       <a class="screen" href="screens/bread.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="商品データの JSON 原文とツリーを表示した画面"></a>
     </section>
     <section class="inner tips" id="panes">
-      <h2>ペインの幅調整とタブの閉じ方</h2>
+      <h2>ペインの調整とスクロール、タブの閉じ方</h2>
       <p>フォルダ欄の右端をドラッグすると幅を変えられます。「分割」では、原文と右側の表示（表、Markdown プレビュー、JSON ツリー）の境界線もドラッグできます。</p>
+      <p>文書や一覧が縦に収まらないときは、右端の縦スクロールバーのつまみをドラッグするか、移動したい位置をクリックします。上下分割で両方のペインが収まらないときは、一番外側のバーで下のペインを表示できます。</p>
+      <p>大容量ファイルを段階的に読み込むときは、縦スクロールバーで現在のページ内を移動できます。別のページに移るには、ページ切り替えボタンを使います。</p>
       <p>内容が横に収まらないときは、各ビューの下端に横スクロールバーが現れます。原文の位置を保ったまま、表やプレビューだけを左右に動かせます。</p>
       <p>タブ名の横の「×」を押すと、選択していないタブもそのまま閉じられます。主画面でも別ウィンドウでも同じ操作です。</p>
     </section>

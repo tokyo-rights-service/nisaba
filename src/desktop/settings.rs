@@ -68,15 +68,35 @@ pub enum Mark {
     End,
 }
 
-pub const CHOICES: [(Mark, &str); 7] = [
-    (Mark::Space, "半角スペース"),
-    (Mark::WideSpace, "全角スペース"),
-    (Mark::Tab, "タブ"),
-    (Mark::Cr, "改行 CR"),
-    (Mark::Lf, "改行 LF"),
-    (Mark::Crlf, "改行 CRLF"),
-    (Mark::End, "文書の終端"),
-];
+fn mark_choices() -> [(Mark, &'static str); 7] {
+    [
+        (
+            Mark::Space,
+            tr!("半角スペース", "Space", "半角空格", "반각 공백"),
+        ),
+        (
+            Mark::WideSpace,
+            tr!("全角スペース", "Full-width space", "全角空格", "전각 공백"),
+        ),
+        (Mark::Tab, tr!("タブ", "Tab", "制表符", "탭")),
+        (
+            Mark::Cr,
+            tr!("改行 CR", "CR line ending", "CR 换行", "CR 줄 바꿈"),
+        ),
+        (
+            Mark::Lf,
+            tr!("改行 LF", "LF line ending", "LF 换行", "LF 줄 바꿈"),
+        ),
+        (
+            Mark::Crlf,
+            tr!("改行 CRLF", "CRLF line ending", "CRLF 换行", "CRLF 줄 바꿈"),
+        ),
+        (
+            Mark::End,
+            tr!("文書の終端", "End of document", "文档末尾", "문서 끝"),
+        ),
+    ]
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,17 +117,30 @@ impl Default for Display {
             ruler: Ruler::Column,
             guide: 0,
             visible: false,
-            marks: CHOICES.map(|(mark, _)| mark).into_iter().collect(),
+            marks: mark_choices().map(|(mark, _)| mark).into_iter().collect(),
         }
     }
 }
 
 impl Display {
     pub fn validate(&self) -> Result<()> {
-        ensure!(self.version == VERSION, "表示設定の形式が未対応です");
+        ensure!(
+            self.version == VERSION,
+            tr!(
+                "表示設定の形式が未対応です",
+                "Unsupported display settings format",
+                "不支持此显示设置格式",
+                "지원하지 않는 표시 설정 형식입니다"
+            )
+        );
         ensure!(
             matches!(self.guide, 0 | 40 | 80 | 120) && !self.marks.is_empty(),
-            "表示設定の値が不正です"
+            tr!(
+                "表示設定の値が不正です",
+                "Invalid display setting",
+                "显示设置值无效",
+                "표시 설정값이 올바르지 않습니다"
+            )
         );
         Ok(())
     }
@@ -147,7 +180,7 @@ impl Display {
     }
 
     pub fn choices(&self) -> Vec<(&'static str, Toggle, bool)> {
-        CHOICES
+        mark_choices()
             .into_iter()
             .map(|(mark, label)| {
                 (
@@ -211,7 +244,15 @@ impl Stored {
             marks: display.marks.clone(),
             options: options.clone(),
         })?;
-        ensure!(bytes.len() as u64 <= LIMIT, "設定が大きすぎます");
+        ensure!(
+            bytes.len() as u64 <= LIMIT,
+            tr!(
+                "設定が大きすぎます",
+                "Settings exceed the size limit",
+                "设置过大",
+                "설정이 너무 큽니다"
+            )
+        );
         Ok(bytes)
     }
 
@@ -243,7 +284,12 @@ pub struct Settings {
 impl Settings {
     pub fn load(&mut self, dir: Option<PathBuf>) -> Result<()> {
         *self = Self::default();
-        let dir = dir.context("表示設定の保存先がありません")?;
+        let dir = dir.context(tr!(
+            "表示設定の保存先がありません",
+            "No location for display settings",
+            "没有可用的显示设置保存位置",
+            "표시 설정을 저장할 위치가 없습니다"
+        ))?;
         let dir = macro_store::prepare_root(&dir)?;
         let bytes = read(&dir)?;
         self.dir = Some(dir);
@@ -261,9 +307,12 @@ impl Settings {
                 }
                 Err(_) => {
                     self.damaged = true;
-                    bail!(
-                        "表示設定を読み取れません。表示の初期化で元の設定を退避して再作成できます"
-                    );
+                    bail!(tr!(
+                        "表示設定を読み取れません。表示の初期化で元の設定を退避して再作成できます",
+                        "Cannot read display settings. Reset them to back up the original and create new settings.",
+                        "无法读取显示设置。重置显示设置可备份原设置并重新创建。",
+                        "표시 설정을 읽을 수 없습니다. 표시 설정을 초기화하면 원본을 백업하고 다시 만듭니다."
+                    ));
                 }
             }
         } else {
@@ -307,15 +356,25 @@ impl Settings {
         reload_on_conflict: bool,
     ) -> Result<Option<String>> {
         let bytes = Stored::encode(&display, &options)?;
-        let dir = self
-            .dir
-            .as_deref()
-            .context("設定の保存先を利用できません")?;
+        let dir = self.dir.as_deref().context(tr!(
+            "設定の保存先を利用できません",
+            "Settings location unavailable",
+            "设置保存位置不可用",
+            "설정 저장 위치를 사용할 수 없습니다"
+        ))?;
         folders::check_directory(dir)?;
-        let lock =
-            macro_store::open_regular(&dir.join(LOCK), true)?.context("設定をロックできません")?;
-        lock.try_lock()
-            .context("他のウィンドウが設定を保存中です")?;
+        let lock = macro_store::open_regular(&dir.join(LOCK), true)?.context(tr!(
+            "設定をロックできません",
+            "Cannot lock settings",
+            "无法锁定设置",
+            "설정을 잠글 수 없습니다"
+        ))?;
+        lock.try_lock().context(tr!(
+            "他のウィンドウが設定を保存中です",
+            "Another window is saving settings",
+            "其他窗口正在保存设置",
+            "다른 창에서 설정을 저장하고 있습니다"
+        ))?;
 
         let latest = read(dir)?;
         if latest != self.original {
@@ -329,20 +388,40 @@ impl Settings {
                     .is_ok_and(|data| data.unwrap_or_default().1 == self.options)
             {
                 self.install(latest)?;
-                bail!("外部で変更された設定を読み込みました。確認してもう一度操作してください");
+                bail!(tr!(
+                    "外部で変更された設定を読み込みました。確認してもう一度操作してください",
+                    "Loaded external changes to settings. Review them and try again.",
+                    "已载入外部更改的设置。请确认后重试。",
+                    "외부에서 변경한 설정을 불러왔습니다. 확인한 후 다시 시도하세요."
+                ));
             }
-            bail!("外部で設定が変更されました。再読み込みしてください");
+            bail!(tr!(
+                "外部で設定が変更されました。再読み込みしてください",
+                "Settings changed externally. Reload them.",
+                "设置已在外部更改，请重新加载。",
+                "외부에서 설정을 변경했습니다. 다시 불러오세요."
+            ));
         }
         ensure!(
             !self.damaged || reset,
-            "設定を変更するには、先に初期化してください"
+            tr!(
+                "設定を変更するには、先に初期化してください",
+                "Reset settings before changing them",
+                "请先重置设置再进行更改",
+                "설정을 변경하려면 먼저 초기화하세요"
+            )
         );
         let path = dir.join(FILE);
         let writable = || -> Result<()> {
             if self.original.is_some() {
                 ensure!(
                     !fs::symlink_metadata(&path)?.permissions().readonly(),
-                    "設定は読み取り専用です"
+                    tr!(
+                        "設定は読み取り専用です",
+                        "Settings are read-only",
+                        "设置为只读",
+                        "설정이 읽기 전용입니다"
+                    )
                 );
             }
             Ok(())
@@ -357,13 +436,19 @@ impl Settings {
                 .prefix("display-")
                 .suffix(".json")
                 .tempfile_in(&backup)?;
-            copy.write_all(
-                self.original
-                    .as_deref()
-                    .context("退避する設定がありません")?,
-            )?;
+            copy.write_all(self.original.as_deref().context(tr!(
+                "退避する設定がありません",
+                "No settings to back up",
+                "没有可备份的设置",
+                "백업할 설정이 없습니다"
+            ))?)?;
             copy.as_file().sync_all()?;
-            copy.keep().context("元の設定を退避できません")?;
+            copy.keep().context(tr!(
+                "元の設定を退避できません",
+                "Cannot back up the original settings",
+                "无法备份原设置",
+                "기존 설정을 백업할 수 없습니다"
+            ))?;
             sync_parent(&backup)?;
         }
 
@@ -371,7 +456,12 @@ impl Settings {
             folders::check_directory(dir)?;
             ensure!(
                 read(dir)? == self.original,
-                "保存中に設定が変更されました。再確認してください"
+                tr!(
+                    "保存中に設定が変更されました。再確認してください",
+                    "Settings changed while saving. Review them again.",
+                    "保存时设置发生了变化，请重新确认。",
+                    "저장 중에 설정이 변경되었습니다. 다시 확인하세요."
+                )
             );
             writable()?;
             if self.original.is_none() {
@@ -399,7 +489,12 @@ fn sync_parent(_dir: &Path) -> Result<()> {
     #[cfg(unix)]
     fs::File::open(_dir)
         .and_then(|dir| dir.sync_all())
-        .context("設定の更新後に同期できませんでした")?;
+        .context(tr!(
+            "設定の更新後に同期できませんでした",
+            "Could not sync settings after updating them",
+            "更新设置后无法同步",
+            "업데이트한 설정을 동기화하지 못했습니다"
+        ))?;
     Ok(())
 }
 
@@ -411,7 +506,12 @@ fn read(dir: &Path) -> Result<Option<Vec<u8>>> {
     file.take(LIMIT + 1).read_to_end(&mut bytes)?;
     ensure!(
         bytes.len() as u64 <= LIMIT,
-        "表示設定が大きすぎるため読み込みを中止しました"
+        tr!(
+            "表示設定が大きすぎるため読み込みを中止しました",
+            "Display settings are too large to load",
+            "显示设置过大，已停止加载",
+            "표시 설정이 너무 커서 불러오기를 중단했습니다"
+        )
     );
     Ok(Some(bytes))
 }
@@ -419,12 +519,25 @@ fn read(dir: &Path) -> Result<Option<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nisaba::i18n::Preference;
     use std::fs::File;
 
     fn load(dir: &Path) -> Result<Settings> {
         let mut settings = Settings::default();
         settings.load(Some(dir.canonicalize()?))?;
         Ok(settings)
+    }
+
+    #[test]
+    fn legacy_profile_without_language_follows_system_and_keeps_options() -> Result<()> {
+        let mut legacy = serde_json::to_value(Display::default())?;
+        legacy["options"] = serde_json::json!({"tab_width":8, "history":false});
+        let (display, options) = Stored::decode(&serde_json::to_vec(&legacy)?)?;
+        assert_eq!(display, Display::default());
+        assert_eq!(options.language, Preference::System);
+        assert_eq!(options.tab_width, 8);
+        assert!(!options.history);
+        Ok(())
     }
 
     #[test]
@@ -441,6 +554,7 @@ mod tests {
 
         let mut options = state.options.clone();
         options.tab_width = 8;
+        options.language = Preference::Zh;
         state.apply(state.display.clone(), options.clone(), None, false)?;
         let mut reopened = load(&root)?;
         assert_eq!(reopened.options, options);
@@ -450,6 +564,7 @@ mod tests {
         }
         assert_eq!(reopened.display, Display::default());
         reopened.apply(Display::default(), Options::default(), None, true)?;
+        assert_eq!(load(&root)?.options.language, Preference::System);
         assert_eq!(fs::read(path)?, legacy);
         Ok(())
     }
@@ -466,7 +581,9 @@ mod tests {
         let mut invalid = serde_json::to_value(Display::default())?;
         invalid["options"] = serde_json::to_value(Options::default())?;
         invalid["options"]["tab_width"] = 0.into();
-        for value in [wrong_version, extra, invalid] {
+        let mut invalid_language = serde_json::to_value(Display::default())?;
+        invalid_language["options"] = serde_json::json!({"language":"invalid"});
+        for value in [wrong_version, extra, invalid, invalid_language] {
             let bytes = serde_json::to_vec(&value)?;
             fs::write(&path, &bytes)?;
             let mut state = Settings::default();

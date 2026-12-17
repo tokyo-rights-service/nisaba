@@ -187,10 +187,10 @@ impl Input {
     }
     pub fn guide_label(&self) -> &'static str {
         match self.guides.settings.display.guide {
-            40 => "40桁線",
-            80 => "80桁線",
-            120 => "120桁線",
-            _ => "桁線なし",
+            40 => tr!("40桁線", "Guide 40", "40 列线", "40열 선"),
+            80 => tr!("80桁線", "Guide 80", "80 列线", "80열 선"),
+            120 => tr!("120桁線", "Guide 120", "120 列线", "120열 선"),
+            _ => tr!("桁線なし", "No guide", "无列线", "열 선 없음"),
         }
     }
     pub fn labels(&self) -> [(&'static str, Toggle); 3] {
@@ -198,26 +198,26 @@ impl Input {
         [
             (
                 match g.margin {
-                    Margin::Chars => "行＋文字",
-                    Margin::Bytes => "行＋B",
-                    Margin::Number => "行番号",
-                    Margin::Off => "余白なし",
+                    Margin::Chars => tr!("行＋文字", "Ln + chars", "行号＋字符", "행＋문자"),
+                    Margin::Bytes => tr!("行＋B", "Ln + B", "行号＋B", "행＋B"),
+                    Margin::Number => tr!("行番号", "Line no.", "行号", "행 번호"),
+                    Margin::Off => tr!("余白なし", "No gutter", "无边栏", "여백 없음"),
                 },
                 Toggle::Margin,
             ),
             (
                 match g.ruler {
-                    Ruler::Column => "桁目盛",
-                    Ruler::Byte => "B目盛",
-                    Ruler::Off => "目盛なし",
+                    Ruler::Column => tr!("桁目盛", "Col ruler", "列标尺", "열 눈금"),
+                    Ruler::Byte => tr!("B目盛", "Byte ruler", "字节标尺", "바이트 눈금"),
+                    Ruler::Off => tr!("目盛なし", "No ruler", "无标尺", "눈금 없음"),
                 },
                 Toggle::Ruler,
             ),
             (
                 if g.visible {
-                    "空白表示"
+                    tr!("空白表示", "Spaces on", "显示空白", "공백 표시")
                 } else {
-                    "空白非表示"
+                    tr!("空白非表示", "Spaces off", "隐藏空白", "공백 숨김")
                 },
                 Toggle::Marks,
             ),
@@ -226,11 +226,11 @@ impl Input {
 
     pub fn status(&self) -> String {
         if self.composing() {
-            return "変換中".into();
+            return tr!("変換中", "Composing", "输入中", "조합 중").into();
         }
         let g = &self.guides;
         let Some(m) = &g.metrics else {
-            return "計算中…".into();
+            return tr!("計算中…", "Calculating…", "正在计算…", "계산 중…").into();
         };
         let text = self.text();
         let head = self.draft.head;
@@ -255,31 +255,57 @@ impl Input {
                 total.chars += add.chars;
                 total.bytes = total.bytes.zip(add.bytes).map(|(a, b)| a + b);
             }
-            ("原文選択 ", total)
+            (
+                tr!(
+                    "原文選択 ",
+                    "Source selection ",
+                    "源文本选区 ",
+                    "원문 선택 "
+                ),
+                total,
+            )
         } else if !selection.is_empty() {
-            ("選択 ", m.count(text, selection))
+            (
+                tr!("選択 ", "Selection ", "选区 ", "선택 "),
+                m.count(text, selection),
+            )
         } else if g.paged {
-            ("区間 ", m.count(text, 0..text.len()))
+            (
+                tr!("区間 ", "Range ", "范围 ", "구간 "),
+                m.count(text, 0..text.len()),
+            )
         } else {
             ("", m.total())
         };
         let bytes = match (count.bytes, m.error) {
             (Some(n), _) => format!("{n} B"),
-            (None, Some(at)) => format!(
+            (None, Some(at)) => trf!(
                 "変換不可（{} 行 {} 桁）",
+                "Cannot encode (Ln {}, Col {})",
+                "无法编码（第 {} 行第 {} 列）",
+                "인코딩 불가({}행 {}열)",
                 g.number(m.line(at)),
                 m.column(text, at) + 1
             ),
-            _ => "変換不可".into(),
+            _ => tr!("変換不可", "Cannot encode", "无法编码", "인코딩 불가").into(),
         };
-        format!(
+        trf!(
             "{} 行 {} 桁　{}{}{} 文字　{}　{}",
+            "Ln {}, Col {}  {}{}{} chars  {}  {}",
+            "第 {} 行第 {} 列　{}{}{} 字符　{}　{}",
+            "{}행 {}열　{}{}{}자　{}　{}",
             g.number(row),
             col,
             if self.draft.spans.is_empty() {
                 String::new()
             } else {
-                format!("{} か所　", self.selection_count())
+                trf!(
+                    "{} か所　",
+                    "{} selections  ",
+                    "{} 处　",
+                    "{}곳　",
+                    self.selection_count()
+                )
             },
             label,
             count.chars,
@@ -354,7 +380,7 @@ impl Input {
                     } else {
                         let count = m.count(text, span);
                         match (display.margin, count.bytes) {
-                            (Margin::Bytes, None) => "不可".into(),
+                            (Margin::Bytes, None) => tr!("不可", "N/A", "不可", "불가").into(),
                             (Margin::Bytes, Some(n)) => n.to_string(),
                             _ => count.chars.to_string(),
                         }
@@ -365,7 +391,11 @@ impl Input {
         }
         if display.ruler != Ruler::Off {
             caption(
-                if width == px(0.) { "" } else { "行" },
+                if width == px(0.) {
+                    ""
+                } else {
+                    tr!("行", "Ln", "行", "행")
+                },
                 point(split, top.top()),
                 top.size.height,
                 0x59672d,
@@ -373,7 +403,7 @@ impl Input {
             )
             .draw(w, cx);
             let unit = match display.margin {
-                Margin::Chars if show_count => "文字",
+                Margin::Chars if show_count => tr!("文字", "Chars", "字符", "문자"),
                 Margin::Bytes if show_count => "B",
                 _ => "",
             };

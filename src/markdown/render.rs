@@ -275,8 +275,14 @@ impl Builder {
                     && start == b.text.len()
                 {
                     match style {
-                        Style::Image => b.push("［画像］", Some(style)),
-                        Style::Link => b.push("［リンク］", Some(style)),
+                        Style::Image => b.push(
+                            tr!("［画像］", "[Image]", "［图片］", "[이미지]"),
+                            Some(style),
+                        ),
+                        Style::Link => b.push(
+                            tr!("［リンク］", "[Link]", "［链接］", "[링크]"),
+                            Some(style),
+                        ),
                         _ => {}
                     }
                 }
@@ -393,7 +399,13 @@ pub fn blocks(text: &str) -> Vec<Block> {
         *extra = Block {
             range: extra.range.start..extra.range.start,
             kind: Kind::Paragraph,
-            text: "… 以降は原文で確認してください".into(),
+            text: tr!(
+                "… 以降は原文で確認してください",
+                "… See the source for the rest",
+                "… 请在源文本中查看后续内容",
+                "… 나머지는 원문에서 확인하세요"
+            )
+            .into(),
             depth: 0,
             spans: vec![],
         };

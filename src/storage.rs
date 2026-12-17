@@ -54,12 +54,22 @@ impl FileSession {
     ) -> Result<Self> {
         ensure!(
             check_original_path(path)?.len() == total,
-            "原本のサイズが変更されています"
+            tr!(
+                "原本のサイズが変更されています",
+                "Original file size has changed",
+                "原始文件大小已更改",
+                "원본 파일 크기가 변경되었습니다"
+            )
         );
         let (file, _) = Self::start_at(path.to_owned(), Some(consumed))?;
         ensure!(
             file.stream_progress() == Some((consumed, total)) && file.original_sha256() == sha256,
-            "原本が変更されています"
+            tr!(
+                "原本が変更されています",
+                "The original file has changed",
+                "原始文件已更改",
+                "원본 파일이 변경되었습니다"
+            )
         );
         Ok(file)
     }
@@ -73,10 +83,12 @@ impl FileSession {
     }
 
     pub fn streamed_copy(&self) -> Result<Self> {
-        let stream = self
-            .stream
-            .clone()
-            .context("段階読み込みの文書ではありません")?;
+        let stream = self.stream.clone().context(tr!(
+            "段階読み込みの文書ではありません",
+            "This document is not loaded in stages",
+            "此文档未使用分段加载",
+            "단계별로 불러오는 문서가 아닙니다"
+        ))?;
         let mut file = Self::draft(self.doc.clone(), self.codec);
         file.path = self.path.clone();
         file.stream = Some(stream);
@@ -89,7 +101,12 @@ impl FileSession {
         snapshot.check_complete()?;
         ensure!(
             self.is_streamed() && snapshot.is_streamed() && !snapshot.doc.dirty(),
-            "保存が完了した大容量ファイルを指定してください"
+            tr!(
+                "保存が完了した大容量ファイルを指定してください",
+                "Choose a large file that has finished saving",
+                "请选择已保存完毕的大文件",
+                "저장이 완료된 대용량 파일을 지정하세요"
+            )
         );
         self.doc.adopt_save(&snapshot.doc)?;
         self.path = snapshot.path;
@@ -113,14 +130,24 @@ impl FileSession {
     pub fn resume_reader(&self) -> Result<StreamReader> {
         self.stream
             .as_ref()
-            .context("段階読み込みの文書ではありません")?
+            .context(tr!(
+                "段階読み込みの文書ではありません",
+                "This document is not loaded in stages",
+                "此文档未使用分段加载",
+                "단계별로 불러오는 문서가 아닙니다"
+            ))?
             .reader()
     }
 
     pub fn append(&mut self, chunk: Chunk) -> Result<()> {
         self.stream
             .as_mut()
-            .context("段階読み込みの文書ではありません")?
+            .context(tr!(
+                "段階読み込みの文書ではありません",
+                "This document is not loaded in stages",
+                "此文档未使用分段加载",
+                "단계별로 불러오는 문서가 아닙니다"
+            ))?
             .append(chunk, self.codec, &mut self.doc)
     }
     pub fn open(path: &Path, selected: Option<Codec>) -> Result<Self> {
@@ -137,13 +164,23 @@ impl FileSession {
         let meta = file.metadata()?;
         ensure!(
             meta.is_file() && meta.len() <= limit,
-            "復元対象の種類または容量が対象外です"
+            tr!(
+                "復元対象の種類または容量が対象外です",
+                "Unsupported file type or size for recovery",
+                "不支持恢复此类型或大小的文件",
+                "복구할 수 없는 파일 형식 또는 크기입니다"
+            )
         );
         let mut bytes = Vec::with_capacity(meta.len() as usize);
         file.take(limit + 1).read_to_end(&mut bytes)?;
         ensure!(
             bytes.len() as u64 <= limit,
-            "復元対象が容量上限を超えました"
+            tr!(
+                "復元対象が容量上限を超えました",
+                "File exceeds the recovery size limit",
+                "文件超过恢复大小上限",
+                "파일이 복구 용량 한도를 넘었습니다"
+            )
         );
         check_original_path(path)?;
         Self::from_bytes(path.to_owned(), bytes, Some(codec))
@@ -215,8 +252,12 @@ impl FileSession {
         self.check_complete()?;
         if self.is_streamed() {
             let (tmp, next) = self.stage_stream(path, codec)?;
-            tmp.persist_noclobber(path)
-                .context("保存先が存在するか作成できません")?;
+            tmp.persist_noclobber(path).context(tr!(
+                "保存先が存在するか作成できません",
+                "Destination already exists or cannot be created",
+                "目标已存在或无法创建",
+                "저장 대상이 이미 있거나 만들 수 없습니다"
+            ))?;
             self.path = Some(path.canonicalize()?);
             self.codec = codec;
             self.stream = Some(next);
@@ -233,8 +274,12 @@ impl FileSession {
             serialize(&self.doc, codec)?
         };
         let tmp = stage(path, &bytes)?;
-        tmp.persist_noclobber(path)
-            .context("保存先が存在するか作成できません")?;
+        tmp.persist_noclobber(path).context(tr!(
+            "保存先が存在するか作成できません",
+            "Destination already exists or cannot be created",
+            "目标已存在或无法创建",
+            "저장 대상이 이미 있거나 만들 수 없습니다"
+        ))?;
         let path = path.canonicalize()?;
         self.path = Some(path);
         self.accept_save(bytes);
@@ -256,7 +301,12 @@ impl FileSession {
         // Until the original byte spans are tracked, require an explicit export.
         ensure!(
             self.reversible && self.codec.charset != Charset::Iso2022Jp,
-            "原本の符号化を保てません。UTF-8 を指定して別名保存してください"
+            tr!(
+                "原本の符号化を保てません。UTF-8 を指定して別名保存してください",
+                "Cannot preserve the original encoding. Save as a new file using UTF-8.",
+                "无法保留原编码。请用 UTF-8 另存为新文件。",
+                "원본 인코딩을 유지할 수 없습니다. UTF-8로 다른 이름으로 저장하세요."
+            )
         );
         Ok(())
     }
@@ -264,7 +314,12 @@ impl FileSession {
     fn check_complete(&self) -> Result<()> {
         ensure!(
             self.doc.complete() && self.stream.as_ref().is_none_or(|s| s.offset == s.total),
-            "読み込みが終わるまで保存できません"
+            tr!(
+                "読み込みが終わるまで保存できません",
+                "Wait for loading to finish before saving",
+                "请等待加载完成后再保存",
+                "불러오기가 끝난 후 저장하세요"
+            )
         );
         Ok(())
     }
@@ -278,7 +333,12 @@ impl FileSession {
 
     pub fn save(&mut self) -> Result<()> {
         self.check_complete()?;
-        let path = self.path.as_deref().context("保存先を指定してください")?;
+        let path = self.path.as_deref().context(tr!(
+            "保存先を指定してください",
+            "Choose a save location",
+            "请选择保存位置",
+            "저장 위치를 지정하세요"
+        ))?;
         if !self.doc.dirty() {
             return Ok(());
         }
@@ -286,14 +346,23 @@ impl FileSession {
         let metadata = check_original_path(path)?;
         ensure!(
             !metadata.permissions().readonly(),
-            "書き込み可能な通常ファイルではありません"
+            tr!(
+                "書き込み可能な通常ファイルではありません",
+                "A writable regular file is required",
+                "需要可写的普通文件",
+                "쓰기 가능한 일반 파일이 필요합니다"
+            )
         );
         if let Some(stream) = &self.stream {
             let (tmp, next) = self.stage_stream(path, self.codec)?;
             tmp.as_file().set_permissions(metadata.permissions())?;
             stream.verify(path)?;
-            tmp.persist(path)
-                .context("原本を置き換えられませんでした")?;
+            tmp.persist(path).context(tr!(
+                "原本を置き換えられませんでした",
+                "Could not replace the original file",
+                "无法替换原始文件",
+                "원본 파일을 교체하지 못했습니다"
+            ))?;
             self.stream = Some(next);
             self.doc.mark_saved();
             return Ok(());
@@ -304,10 +373,19 @@ impl FileSession {
         ensure!(
             check_original_path(path)?.len() == self.original.len() as u64
                 && fs::read(path)? == self.original,
-            "外部でファイルが変更されています。別名で保存してください"
+            tr!(
+                "外部でファイルが変更されています。別名で保存してください",
+                "File changed externally. Save under a different name.",
+                "文件已在外部更改，请另存为其他名称。",
+                "파일이 외부에서 변경되었습니다. 다른 이름으로 저장하세요."
+            )
         );
-        tmp.persist(path)
-            .context("原本を置き換えられませんでした")?;
+        tmp.persist(path).context(tr!(
+            "原本を置き換えられませんでした",
+            "Could not replace the original file",
+            "无法替换原始文件",
+            "원본 파일을 교체하지 못했습니다"
+        ))?;
         self.accept_save(bytes);
         Ok(())
     }
@@ -317,7 +395,12 @@ pub(crate) fn check_original_path(path: &Path) -> Result<fs::Metadata> {
     let meta = fs::symlink_metadata(path)?;
     ensure!(
         meta.is_file() && path.canonicalize()?.as_os_str() == path.as_os_str(),
-        "元の場所に通常ファイルがありません"
+        tr!(
+            "元の場所に通常ファイルがありません",
+            "No regular file at the original location",
+            "原位置没有普通文件",
+            "원래 위치에 일반 파일이 없습니다"
+        )
     );
     Ok(meta)
 }
@@ -327,7 +410,12 @@ fn serialize(doc: &Document, codec: Codec) -> Result<Vec<u8>> {
     let bytes = codec.encode(&text)?;
     ensure!(
         codec.decode(&bytes)? == text,
-        "保存後に文字が変化するため中止しました"
+        tr!(
+            "保存後に文字が変化するため中止しました",
+            "Save stopped because it would change characters",
+            "保存会更改字符，已停止",
+            "저장하면 문자가 바뀌므로 중단했습니다"
+        )
     );
     Ok(bytes)
 }

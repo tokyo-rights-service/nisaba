@@ -33,15 +33,124 @@ pub enum Page {
     Line,
 }
 
+// Another window can change the language while a confirmation is open.
+// Keep IDs and counts here, then look up the labels when rendering.
+enum Confirmation {
+    Assign {
+        id: String,
+        conflicts: Vec<String>,
+    },
+    Import {
+        unknown: usize,
+        missing_macros: usize,
+        unsupported: usize,
+        conflicts: usize,
+    },
+    Reset,
+}
+
 pub struct Pending {
-    pub title: String,
-    pub detail: String,
-    pub accept: &'static str,
+    confirmation: Confirmation,
     pub changes: Vec<usize>,
     pub map: Map,
 }
 
+impl Pending {
+    pub fn labels(&self, keyboard: &Keyboard) -> (&'static str, String, &'static str) {
+        match &self.confirmation {
+            Confirmation::Assign { id, conflicts } => {
+                if conflicts.is_empty() {
+                    (
+                        tr!(
+                            "キー割当の変更",
+                            "Change shortcut",
+                            "更改快捷键",
+                            "단축키 변경"
+                        ),
+                        trf!(
+                            "「{}」の割当を変更します",
+                            "Change the shortcut for “{}”",
+                            "更改“{}”的快捷键",
+                            "‘{}’의 단축키 변경",
+                            keyboard.name(id)
+                        ),
+                        tr!("変更する", "Apply", "应用", "적용"),
+                    )
+                } else {
+                    (
+                        tr!(
+                            "キーが重複しています",
+                            "Shortcut conflict",
+                            "快捷键冲突",
+                            "단축키 충돌"
+                        ),
+                        trf!(
+                            "「{}」から「{}」にキーを移します",
+                            "Move shortcuts from “{}” to “{}”",
+                            "将快捷键从“{}”移至“{}”",
+                            "‘{}’의 단축키를 ‘{}’에 지정",
+                            conflicts
+                                .iter()
+                                .map(|key| keyboard.name(key))
+                                .collect::<Vec<_>>()
+                                .join(tr!("」「", "”, “", "”、“", "’, ‘")),
+                            keyboard.name(id)
+                        ),
+                        tr!("再割当", "Reassign", "重新分配", "다시 지정"),
+                    )
+                }
+            }
+            Confirmation::Import {
+                unknown,
+                missing_macros,
+                unsupported,
+                conflicts,
+            } => (
+                tr!(
+                    "インポートの確認",
+                    "Confirm import",
+                    "确认导入",
+                    "가져오기 확인"
+                ),
+                trf!(
+                    "除外項目　不明 {}　未導入マクロ {}　非対応キー {}　競合 {}",
+                    "Skipped  Unknown {}  Missing macros {}  Unsupported keys {}  Conflicts {}",
+                    "已排除　未知 {}　缺少宏 {}　不支持的按键 {}　冲突 {}",
+                    "제외  알 수 없음 {}  없는 매크로 {}  미지원 키 {}  충돌 {}",
+                    unknown,
+                    missing_macros,
+                    unsupported,
+                    conflicts
+                ),
+                tr!(
+                    "有効な変更を適用",
+                    "Apply valid changes",
+                    "应用有效更改",
+                    "유효한 변경 사항 적용"
+                ),
+            ),
+            Confirmation::Reset => (
+                tr!(
+                    "キー割当をすべて初期化",
+                    "Reset all shortcuts",
+                    "重置所有快捷键",
+                    "모든 단축키 초기화"
+                ),
+                tr!(
+                    "マクロ本体や表示設定はそのまま残ります",
+                    "Macros and display settings stay unchanged",
+                    "宏和显示设置将保持不变",
+                    "매크로와 표시 설정은 유지됩니다"
+                )
+                .into(),
+                tr!("初期化する", "Reset", "重置", "초기화"),
+            ),
+        }
+    }
+}
+
 pub struct Keyboard {
+    language: nisaba::i18n::Language,
     pub generation: Arc<()>,
     pub store: key_store::Store,
     pub defaults: Map,
@@ -134,6 +243,7 @@ impl Keyboard {
         })
         .detach();
         let mut keyboard = Self {
+            language: nisaba::i18n::language(),
             generation: Arc::new(()),
             store: if primary {
                 key_store::Store::load(placement::directory())
@@ -162,7 +272,18 @@ impl Keyboard {
         }
         keyboard
     }
+    // A language switch changes labels only. Preserve the selected command,
+    // pending confirmation and any unsaved key assignment.
+    pub fn relocalize(&mut self, macros: &automation::Controls) {
+        let language = nisaba::i18n::language();
+        if self.language != language && !self.items.is_empty() {
+            self.language = language;
+            self.items = commands::catalog(macros.store.entries());
+        }
+    }
+
     pub fn refresh(&mut self, macros: &automation::Controls) {
+        self.language = nisaba::i18n::language();
         self.generation = Arc::new(());
         self.items = commands::catalog(macros.store.entries());
         self.defaults = self
@@ -178,7 +299,12 @@ impl Keyboard {
         {
             Some(Ok(map)) => map,
             Some(Err(e)) => {
-                self.warning = format!("{e}。既定値で起動しました。元の設定を保護しています");
+                self.warning = trf!(
+                    "{e}。既定値で起動しました。元の設定を保護しています",
+                    "{e}. Defaults loaded. Your original settings are protected.",
+                    "{e}。已加载默认设置，原设置已受保护。",
+                    "{e}. 기본값을 불러왔습니다. 기존 설정은 보호됩니다."
+                );
                 self.defaults.clone()
             }
             None => self.defaults.clone(),
@@ -200,7 +326,12 @@ impl Keyboard {
     ) -> Result<std::fs::File> {
         ensure!(
             self.warning.is_empty(),
-            "キー設定を確認して再読込してください"
+            tr!(
+                "キー設定を確認して再読込してください",
+                "Check and reload keyboard settings",
+                "请检查并重新加载键盘设置",
+                "키보드 설정을 확인하고 다시 불러오세요"
+            )
         );
         self.check_slot(macros.key())?;
         let id = commands::macro_id(name.trim(), &macros.pending);
@@ -219,7 +350,12 @@ impl Keyboard {
     pub fn differences(&self, map: &Map) -> Result<Vec<u8>> {
         ensure!(
             self.warning.is_empty(),
-            "設定ファイルを確認して再読込してください"
+            tr!(
+                "設定ファイルを確認して再読込してください",
+                "Check and reload the settings file",
+                "请检查并重新加载设置文件",
+                "설정 파일을 확인하고 다시 불러오세요"
+            )
         );
         let diff = map
             .iter()
@@ -232,7 +368,15 @@ impl Keyboard {
         let warning = self.store.save(&self.differences(&map)?)?;
         self.map = map;
         self.generation = Arc::new(());
-        Ok(warning.unwrap_or_else(|| "キー割当を保存しました".into()))
+        Ok(warning.unwrap_or_else(|| {
+            tr!(
+                "キー割当を保存しました",
+                "Shortcuts saved",
+                "快捷键已保存",
+                "단축키를 저장했습니다"
+            )
+            .into()
+        }))
     }
     pub fn macro_index(&self, index: usize) -> Option<usize> {
         self.items.iter().position(|item|matches!(item.command,Command::Macro(automation::Action::Shortcut(i)) if i==index))
@@ -255,10 +399,13 @@ impl Keyboard {
         if let Some(n) = key
             && let Some(id) = keymap::owner(&self.map, &format!("Ctrl+{n}"))
         {
-            anyhow::bail!(
+            anyhow::bail!(trf!(
                 "「{}」に割当済みです。保存後にキーボード設定で変更できます",
+                "Already assigned to “{}”. Change it in Keyboard settings after saving.",
+                "已分配给“{}”。保存后可在键盘设置中更改。",
+                "이미 ‘{}’에 지정되었습니다. 저장 후 키보드 설정에서 변경할 수 있습니다.",
                 self.name(id)
-            );
+            ));
         }
         Ok(())
     }
@@ -287,7 +434,7 @@ impl Keyboard {
             .collect();
         self.select(0);
     }
-    fn propose(&mut self, map: Map, title: &str, detail: String, accept: &'static str) {
+    fn propose(&mut self, map: Map, confirmation: Confirmation) {
         let changes = self
             .items
             .iter()
@@ -296,57 +443,67 @@ impl Keyboard {
             .map(|(n, _)| n)
             .collect();
         self.pending = Some(Pending {
-            title: title.into(),
-            detail,
+            confirmation,
             changes,
             map,
-            accept,
         });
         self.page = Some(Page::Confirm);
     }
     fn assign(&mut self, keys: Vec<String>) -> Result<()> {
-        let item = self.selected_item().context("機能を選んでください")?;
+        let item = self.selected_item().context(tr!(
+            "機能を選んでください",
+            "Select a command",
+            "请选择命令",
+            "명령을 선택하세요"
+        ))?;
         let conflicts: Vec<_> = keys
             .iter()
             .filter_map(|k| keymap::owner(&self.map, k))
             .filter(|&id| id != item.id)
-            .map(|id| self.name(id))
+            .map(str::to_owned)
             .collect();
         let map = keymap::assign(&self.map, &item.id, keys, !conflicts.is_empty())?;
-        let detail = if conflicts.is_empty() {
-            format!("「{}」の割当を変更します", item.name)
-        } else {
-            format!(
-                "「{}」から「{}」にキーを移します",
-                conflicts.join("」「"),
-                item.name
-            )
-        };
-        if conflicts.is_empty() {
-            self.propose(map, "キー割当の変更", detail, "変更する");
-        } else {
-            self.propose(map, "キーが重複しています", detail, "再割当");
-        }
+        self.propose(
+            map,
+            Confirmation::Assign {
+                id: item.id.clone(),
+                conflicts,
+            },
+        );
         Ok(())
     }
     fn transfer(&mut self, import: bool, cx: &App) -> Result<()> {
         let path = Path::new(self.value.read(cx).text());
-        ensure!(path.is_absolute(), "ファイルの絶対パスを指定してください");
+        ensure!(
+            path.is_absolute(),
+            tr!(
+                "ファイルの絶対パスを指定してください",
+                "Enter an absolute file path",
+                "请输入文件的绝对路径",
+                "파일의 절대 경로를 입력하세요"
+            )
+        );
         session::check_destination(path)?;
         if import {
             let p = keymap::preview(&key_store::import(path)?, &self.map, valid)?;
             self.propose(
                 p.map,
-                "インポートの確認",
-                format!(
-                    "除外項目　不明 {}　未導入マクロ {}　非対応キー {}　競合 {}",
-                    p.unknown, p.missing_macros, p.unsupported, p.conflicts
-                ),
-                "有効な変更を適用",
+                Confirmation::Import {
+                    unknown: p.unknown,
+                    missing_macros: p.missing_macros,
+                    unsupported: p.unsupported,
+                    conflicts: p.conflicts,
+                },
             );
         } else {
             key_store::export(path, &keymap::encode(&self.map)?)?;
-            self.message = "キー割当を書き出しました".into();
+            self.message = tr!(
+                "キー割当を書き出しました",
+                "Shortcuts exported",
+                "快捷键已导出",
+                "단축키를 내보냈습니다"
+            )
+            .into();
             self.page = Some(Page::Settings);
         }
         Ok(())
@@ -393,12 +550,24 @@ impl Keyboard {
                                 input.set(name.into(), ViewState::select(0, name.len()), cx)
                             });
                         } else {
-                            k.message = "パスを文字列として表示できません".into();
+                            k.message = tr!(
+                                "パスを文字列として表示できません",
+                                "Cannot display the path as text",
+                                "无法以文本显示路径",
+                                "경로를 텍스트로 표시할 수 없습니다"
+                            )
+                            .into();
                         }
                     }
                     Some(None) => (),
                     None => {
-                        k.message = "選択画面を利用できません。パスを直接入力してください".into()
+                        k.message = tr!(
+                            "選択画面を利用できません。パスを直接入力してください",
+                            "File picker unavailable. Enter the path manually.",
+                            "无法打开文件选择器。请直接输入路径。",
+                            "파일 선택기를 사용할 수 없습니다. 경로를 직접 입력하세요."
+                        )
+                        .into()
                     }
                 }
                 cx.notify();
@@ -445,7 +614,15 @@ impl Editor {
             self.keyboard.from_tree = false;
             self.keyboard.from_side = false;
             self.ready_to_close(cx)?;
-            ensure!(self.confirm.is_none(), "先に確認を完了してください");
+            ensure!(
+                self.confirm.is_none(),
+                tr!(
+                    "先に確認を完了してください",
+                    "Finish the confirmation first",
+                    "请先完成确认",
+                    "먼저 확인을 완료하세요"
+                )
+            );
             ensure!(
                 matches!(
                     action,
@@ -455,7 +632,12 @@ impl Editor {
                         | Line
                         | Preferences(options_panel::Action::Open)
                 ),
-                "設定画面を開いてください"
+                tr!(
+                    "設定画面を開いてください",
+                    "Open settings",
+                    "请打开设置",
+                    "설정을 여세요"
+                )
             );
         }
         let k = &mut self.keyboard;
@@ -517,7 +699,13 @@ impl Editor {
                     })
                 });
                 k.filter(cx);
-                k.message = "保存済みの割当を再読込しました".into();
+                k.message = tr!(
+                    "保存済みの割当を再読込しました",
+                    "Saved shortcuts reloaded",
+                    "已重新加载保存的快捷键",
+                    "저장된 단축키를 다시 불러왔습니다"
+                )
+                .into();
             }
             Line | Transfer(_) => {
                 k.page = Some(if let Transfer(import) = action {
@@ -536,16 +724,16 @@ impl Editor {
             Unbind => k.assign(vec![])?,
             Reset => k.assign(
                 k.selected_item()
-                    .context("機能を選んでください")?
+                    .context(tr!(
+                        "機能を選んでください",
+                        "Select a command",
+                        "请选择命令",
+                        "명령을 선택하세요"
+                    ))?
                     .defaults
                     .clone(),
             )?,
-            ResetAll => k.propose(
-                k.defaults.clone(),
-                "キー割当をすべて初期化",
-                "マクロ本体や表示設定はそのまま残ります".into(),
-                "初期化する",
-            ),
+            ResetAll => k.propose(k.defaults.clone(), Confirmation::Reset),
             Choose(index) => {
                 k.select(index);
                 return self.keyboard_action(Accept, win, cx);
@@ -554,7 +742,12 @@ impl Editor {
                 Some(Page::Palette) => {
                     let cmd = k
                         .selected_item()
-                        .context("該当する機能がありません")?
+                        .context(tr!(
+                            "該当する機能がありません",
+                            "No matching commands",
+                            "没有匹配的命令",
+                            "일치하는 명령이 없습니다"
+                        ))?
                         .command
                         .clone();
                     if let Some(reason) = self.unavailable(&cmd, cx) {
@@ -567,11 +760,24 @@ impl Editor {
                     return Ok(());
                 }
                 Some(Page::Settings) => {
-                    ensure!(k.selected_item().is_some(), "機能を選んでください");
+                    ensure!(
+                        k.selected_item().is_some(),
+                        tr!(
+                            "機能を選んでください",
+                            "Select a command",
+                            "请选择命令",
+                            "명령을 선택하세요"
+                        )
+                    );
                     k.page = Some(Page::Capture);
                 }
                 Some(Page::Confirm) => {
-                    let p = k.pending.as_ref().context("確認内容がありません")?;
+                    let p = k.pending.as_ref().context(tr!(
+                        "確認内容がありません",
+                        "Nothing to confirm",
+                        "没有待确认内容",
+                        "확인할 내용이 없습니다"
+                    ))?;
                     if !p.changes.is_empty() {
                         let _lock = self.macros.store.lock_current()?;
                         k.message = k.save(p.map.clone())?;
@@ -590,12 +796,18 @@ impl Editor {
                         .parse::<usize>()
                         .ok()
                         .filter(|&n| n > 0)
-                        .context("1 以上の行番号を入力してください")?;
-                    let at = self
-                        .input
-                        .read(cx)
-                        .line_start(n)
-                        .context("指定した行がありません")?;
+                        .context(tr!(
+                            "1 以上の行番号を入力してください",
+                            "Enter a line number of 1 or greater",
+                            "请输入不小于 1 的行号",
+                            "1 이상의 줄 번호를 입력하세요"
+                        ))?;
+                    let at = self.input.read(cx).line_start(n).context(tr!(
+                        "指定した行がありません",
+                        "Line not found",
+                        "找不到指定行",
+                        "해당 줄이 없습니다"
+                    ))?;
                     self.input
                         .update(cx, |input, cx| input.select_match(at..at, cx));
                     k.page = None;
@@ -638,7 +850,13 @@ impl Editor {
                             k.message = err.to_string();
                         }
                     } else {
-                        k.message = "このキーは使用できません".into();
+                        k.message = tr!(
+                            "このキーは使用できません",
+                            "This key is unavailable",
+                            "无法使用此按键",
+                            "이 키는 사용할 수 없습니다"
+                        )
+                        .into();
                     }
                 }
                 None
@@ -776,6 +994,30 @@ mod tests {
         assert!(items.iter().any(|i| i.matches("検索 ctrl+f", &i.defaults)));
         assert!(items.iter().any(|i| i.matches("表 csv", &i.defaults)));
         Ok(())
+    }
+
+    #[test]
+    fn languages_preserve_commands_shortcuts_and_search() {
+        use nisaba::i18n::{Language::*, with_language};
+        let original = commands::catalog(&[]);
+        for (lang, expected) in [
+            (Ja, "ファイルを開く"),
+            (En, "Open file"),
+            (Zh, "打开文件"),
+            (Ko, "파일 열기"),
+        ] {
+            let items = with_language(lang, || commands::catalog(&[]));
+            assert_eq!(items.len(), original.len());
+            for (item, base) in items.iter().zip(&original) {
+                assert_eq!(item.id, base.id);
+                assert_eq!(item.defaults, base.defaults);
+                assert!(item.matches(&base.name.to_lowercase(), &item.defaults));
+                assert!(base.matches(&item.name.to_lowercase(), &base.defaults));
+            }
+            let open = items.iter().find(|i| i.id == "file.open").unwrap();
+            assert_eq!(open.name, expected);
+            assert!(open.matches("file.open ctrl+o", &open.defaults));
+        }
     }
 
     #[test]

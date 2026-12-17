@@ -34,7 +34,10 @@ impl Bar {
         *offset = (*offset).clamp(px(0.), max);
         let (left, width) = scrollbar::thumb(viewport.into(), content.into(), (*offset).into());
         Some(Self {
-            track: Bounds::new(point(body.left(), body.bottom()), size(viewport, px(7.))),
+            track: Bounds::new(
+                point(body.left(), body.bottom()),
+                size(viewport, px(THICKNESS)),
+            ),
             max: max.into(),
             left,
             width,

@@ -12,13 +12,23 @@ fn verified_tab(
     let existing = tabs.iter().position(|t| t.file.path() == file.path());
     ensure!(
         existing.map(|n| tabs[n].file.document().revision()) == version,
-        "タブが変更されました。結果を選び直してください"
+        tr!(
+            "タブが変更されました。結果を選び直してください",
+            "Tab changed. Select the result again.",
+            "标签页已更改。请重新选择结果。",
+            "탭이 바뀌었습니다. 결과를 다시 선택하세요"
+        )
     );
     if let Some(n) = existing {
         ensure!(
             tabs[n].file.original_sha256() == file.original_sha256()
                 && tabs[n].file.codec() == file.codec(),
-            "保存状態が変わりました。再検索してください"
+            tr!(
+                "保存状態が変わりました。再検索してください",
+                "Save status changed. Search again.",
+                "保存状态已更改。请重新搜索。",
+                "저장 상태가 바뀌었습니다. 다시 검색하세요"
+            )
         );
     }
     Ok(existing)
@@ -30,15 +40,27 @@ impl Editor {
             return Ok(self.tabs.iter().filter(|t| !t.views.hidden).collect());
         };
         let owner = self.document_owner(cx)?;
-        let g = owner.views.group(v.id).context("窓が閉じられました")?;
+        let g = owner.views.group(v.id).context(tr!(
+            "窓が閉じられました",
+            "Window closed",
+            "窗口已关闭",
+            "창이 닫혔습니다"
+        ))?;
         g.items
             .iter()
             .map(|item| {
-                let p = owner
-                    .views
-                    .peer(&item.input)
-                    .context("表示が閉じられました")?;
-                let index = tab_index(&owner.tabs, p.revision).context("タブが閉じられました")?;
+                let p = owner.views.peer(&item.input).context(tr!(
+                    "表示が閉じられました",
+                    "View closed",
+                    "视图已关闭",
+                    "보기가 닫혔습니다"
+                ))?;
+                let index = tab_index(&owner.tabs, p.revision).context(tr!(
+                    "タブが閉じられました",
+                    "Tab closed",
+                    "标签页已关闭",
+                    "탭이 닫혔습니다"
+                ))?;
                 Ok(&owner.tabs[index])
             })
             .collect()
@@ -76,7 +98,12 @@ impl Editor {
         version: Option<Revision>,
         detached: bool,
     ) -> Result<usize> {
-        let path = file.path().context("ファイルの場所が不明です")?;
+        let path = file.path().context(tr!(
+            "ファイルの場所が不明です",
+            "File location unknown",
+            "文件位置未知",
+            "파일 위치를 알 수 없습니다"
+        ))?;
         if let Some(n) = verified_tab(&self.tabs, &file, version)? {
             return Ok(n);
         }
@@ -116,10 +143,20 @@ impl Editor {
                 .tabs
                 .iter()
                 .position(|t| t.file.document().revision() == version)
-                .context("原文が変わりました。再検索してください")?;
+                .context(tr!(
+                    "原文が変わりました。再検索してください",
+                    "Source changed. Search again.",
+                    "源文本已更改。请重新搜索。",
+                    "원문이 바뀌었습니다. 다시 검색하세요"
+                ))?;
             ensure!(
                 !s.tabs[index].file.is_streamed() || len <= 2 * pages::BLOCK,
-                "一致範囲が大きく 1 ページで選択できません"
+                tr!(
+                    "一致範囲が大きく 1 ページで選択できません",
+                    "Match too large to select on one page",
+                    "匹配范围过大，无法在一页中选择",
+                    "일치 범위가 너무 커서 한 페이지에서 선택할 수 없습니다"
+                )
             );
             Ok(index)
         };
@@ -138,34 +175,66 @@ impl Editor {
     ) -> Result<()> {
         let v = self.projection.as_ref().unwrap();
         let input = v.owner.update(cx, |owner, cx| -> Result<Entity<Input>> {
-            let group = owner.views.group(v.id).context("窓が閉じられました")?;
+            let group = owner.views.group(v.id).context(tr!(
+                "窓が閉じられました",
+                "Window closed",
+                "窗口已关闭",
+                "창이 닫혔습니다"
+            ))?;
             ensure!(
                 group.input() == &v.source && !group.composing(cx),
-                "タブが変更されたか編集中です。結果を選び直してください"
+                tr!(
+                    "タブが変更されたか編集中です。結果を選び直してください",
+                    "Tab changed or is being edited. Select the result again.",
+                    "标签页已更改或正在编辑。请重新选择结果。",
+                    "탭이 바뀌었거나 편집 중입니다. 결과를 다시 선택하세요"
+                )
             );
-            let current = owner
-                .views
-                .peer(&v.source)
-                .context("表示が閉じられました")?;
-            let i = tab_index(&owner.tabs, current.revision).context("タブが閉じられました")?;
+            let current = owner.views.peer(&v.source).context(tr!(
+                "表示が閉じられました",
+                "View closed",
+                "视图已关闭",
+                "보기가 닫혔습니다"
+            ))?;
+            let i = tab_index(&owner.tabs, current.revision).context(tr!(
+                "タブが閉じられました",
+                "Tab closed",
+                "标签页已关闭",
+                "탭이 닫혔습니다"
+            ))?;
             let doc = owner.tabs[i].file.document();
             ensure!(
                 current.current(doc)
                     && doc.revision() == self.doc().revision()
                     && current.page == self.tab().visible(),
-                "原文が変わりました。結果を選び直してください"
+                tr!(
+                    "原文が変わりました。結果を選び直してください",
+                    "Source changed. Select the result again.",
+                    "源文本已更改。请重新选择结果。",
+                    "원문이 바뀌었습니다. 결과를 다시 선택하세요"
+                )
             );
             owner.ready_to_close(cx)?;
             ensure!(
                 !owner.macros.recording && owner.confirm.is_none(),
-                "他の画面での操作を完了してください"
+                tr!(
+                    "他の画面での操作を完了してください",
+                    "Finish the action in the other window",
+                    "请完成其他窗口中的操作",
+                    "다른 창에서 작업을 완료하세요"
+                )
             );
             let target = resolve(owner)?;
             if target == i {
                 return Ok(v.source.clone());
             }
             let doc = owner.tabs[target].file.document();
-            let group = owner.views.group(v.id).context("窓が閉じられました")?;
+            let group = owner.views.group(v.id).context(tr!(
+                "窓が閉じられました",
+                "Window closed",
+                "窗口已关闭",
+                "창이 닫혔습니다"
+            ))?;
             let peer = group
                 .items
                 .iter()
@@ -173,7 +242,12 @@ impl Editor {
                 .find(|p| doc.same_document(p.revision));
             ensure!(
                 peer.map_or(allow_open, |p| p.current(doc)),
-                "対象のタブが変わりました。再検索してください"
+                tr!(
+                    "対象のタブが変わりました。再検索してください",
+                    "Target tab changed. Search again.",
+                    "目标标签页已更改。请重新搜索。",
+                    "대상 탭이 바뀌었습니다. 다시 검색하세요"
+                )
             );
             Ok(owner.attach_local(v.id, target, cx))
         })??;

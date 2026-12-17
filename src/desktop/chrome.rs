@@ -37,11 +37,11 @@ pub fn stream<T: Host>(tab: &Tab, cx: &Context<T>) -> Div {
     let mut nav = row(STREAM_HEIGHT, PAPER).px_3().gap_1();
     if tab.has_more() {
         let title = if tab.loading.task.is_some() {
-            "一時停止"
+            tr!("一時停止", "Pause", "暂停", "일시 정지")
         } else if tab.loading.failure.is_some() {
-            "再試行"
+            tr!("再試行", "Retry", "重试", "다시 시도")
         } else {
-            "再開"
+            tr!("再開", "Resume", "继续", "계속")
         };
         nav = nav.child(action(title, Command::ToggleRead, true));
     }
@@ -59,7 +59,7 @@ pub fn stream<T: Host>(tab: &Tab, cx: &Context<T>) -> Div {
                 .child(tab.status()),
         )
         .children(
-            pages::MOVES
+            pages::moves()
                 .into_iter()
                 .map(|(title, m)| action(title, Command::Navigate(m), false)),
         ),
@@ -97,7 +97,12 @@ pub fn hint(e: &Editor, id: &str, title: &str) -> String {
     if k.is_empty() {
         title.to_owned()
     } else {
-        format!("{title}　{k}")
+        trf!(
+            "{title}　{k}",
+            "{title}  {k}",
+            "{title}　{k}",
+            "{title}  {k}"
+        )
     }
 }
 
@@ -114,19 +119,39 @@ enum Group {
     Tabs,
 }
 use Group::*;
-const HEADS: [(Group, &str, f32); 6] = [
-    (File, "ファイル", 80.),
-    (Edit, "編集", 52.),
-    (Search, "検索", 52.),
-    (View, "表示", 52.),
-    (Macro, "マクロ", 66.),
-    (Windows, "ウィンドウ", 96.),
-];
+fn heads() -> [(Group, &'static str, f32); 6] {
+    let english = nisaba::i18n::language() == nisaba::i18n::Language::En;
+    [
+        (
+            File,
+            tr!("ファイル", "File", "文件", "파일"),
+            if english { 53. } else { 80. },
+        ),
+        (Edit, tr!("編集", "Edit", "编辑", "편집"), 52.),
+        (
+            Search,
+            tr!("検索", "Search", "搜索", "검색"),
+            if english { 74. } else { 52. },
+        ),
+        (
+            View,
+            tr!("表示", "View", "视图", "보기"),
+            if english { 60. } else { 52. },
+        ),
+        (Macro, tr!("マクロ", "Macro", "宏", "매크로"), 66.),
+        (
+            Windows,
+            tr!("ウィンドウ", "Window", "窗口", "창"),
+            if english { 84. } else { 96. },
+        ),
+    ]
+}
 
 impl Group {
     fn next(self, reverse: bool) -> Self {
-        let i = HEADS.iter().position(|h| h.0 == self).unwrap_or(0);
-        HEADS[(i + if reverse { HEADS.len() - 1 } else { 1 }) % HEADS.len()].0
+        let menu = heads();
+        let i = menu.iter().position(|h| h.0 == self).unwrap_or(0);
+        menu[(i + if reverse { menu.len() - 1 } else { 1 }) % menu.len()].0
     }
     fn ids(self, mode: Mode, detached: bool) -> Vec<&'static str> {
         let mut ids = match self {
@@ -255,24 +280,60 @@ impl Group {
 }
 
 type Layout = (&'static str, &'static str, &'static str);
-fn layouts(mode: Mode) -> &'static [Layout] {
+fn layouts(mode: Mode) -> Vec<Layout> {
     match mode {
-        Mode::Text => &[],
-        Mode::Csv | Mode::Tsv => &[
-            ("table.source", "原文", "file-text"),
-            ("table.split", "分割", "columns-2"),
-            ("table.table", "表", "table-2"),
+        Mode::Text => vec![],
+        Mode::Csv | Mode::Tsv => vec![
+            (
+                "table.source",
+                tr!("原文", "Source", "源文本", "원문"),
+                "file-text",
+            ),
+            (
+                "table.split",
+                tr!("分割", "Split", "拆分", "분할"),
+                "columns-2",
+            ),
+            ("table.table", tr!("表", "Table", "表格", "표"), "table-2"),
         ],
-        Mode::Markdown => &[
-            ("markdown.source", "原文", "file-text"),
-            ("markdown.split", "分割", "columns-2"),
-            ("markdown.preview", "プレビュー", "eye"),
-            ("markdown.inline", "インライン", "pen-line"),
+        Mode::Markdown => vec![
+            (
+                "markdown.source",
+                tr!("原文", "Source", "源文本", "원문"),
+                "file-text",
+            ),
+            (
+                "markdown.split",
+                tr!("分割", "Split", "拆分", "분할"),
+                "columns-2",
+            ),
+            (
+                "markdown.preview",
+                tr!("プレビュー", "Preview", "预览", "미리 보기"),
+                "eye",
+            ),
+            (
+                "markdown.inline",
+                tr!("インライン", "Inline", "行内", "인라인"),
+                "pen-line",
+            ),
         ],
-        _ => &[
-            ("json.source", "原文", "file-text"),
-            ("json.split", "分割", "columns-2"),
-            ("json.tree", "ツリー", "list-tree"),
+        _ => vec![
+            (
+                "json.source",
+                tr!("原文", "Source", "源文本", "원문"),
+                "file-text",
+            ),
+            (
+                "json.split",
+                tr!("分割", "Split", "拆分", "분할"),
+                "columns-2",
+            ),
+            (
+                "json.tree",
+                tr!("ツリー", "Tree", "树", "트리"),
+                "list-tree",
+            ),
         ],
     }
 }
@@ -356,18 +417,54 @@ impl Bars<'_> {
         let mut checked = false;
         let mut reason = None;
         let (title, job) = match id {
-            "@main" => ("主画面へ".into(), Job::Run(Command::MainWindow)),
-            "@close" => ("別ウィンドウを閉じる".into(), Job::CloseWindow),
+            "@main" => (
+                tr!(
+                    "主画面へ",
+                    "Go to main window",
+                    "转到主窗口",
+                    "기본 창으로 이동"
+                )
+                .into(),
+                Job::Run(Command::MainWindow),
+            ),
+            "@close" => (
+                tr!(
+                    "別ウィンドウを閉じる",
+                    "Close separate window",
+                    "关闭独立窗口",
+                    "별도 창 닫기"
+                )
+                .into(),
+                Job::CloseWindow,
+            ),
             "@panes" => (
-                "分割・別窓の詳細…".into(),
+                tr!(
+                    "分割・別窓の詳細…",
+                    "Split and window options…",
+                    "拆分与独立窗口选项…",
+                    "분할 및 별도 창 옵션…"
+                )
+                .into(),
                 Job::Run(Command::View(panes::Action::Menu)),
             ),
             "@format" => (
-                format!("文書形式　{}　›", e.tab().mode.name()),
+                trf!(
+                    "文書形式　{}　›",
+                    "Document format  {}  ›",
+                    "文档格式　{}　›",
+                    "문서 형식  {}  ›",
+                    e.tab().mode.name()
+                ),
                 Job::Open(Format),
             ),
             "@stop" => (
-                "マクロの再生を停止　Esc".into(),
+                tr!(
+                    "マクロの再生を停止　Esc",
+                    "Stop macro playback  Esc",
+                    "停止播放宏　Esc",
+                    "매크로 재생 중지  Esc"
+                )
+                .into(),
                 Job::Run(Command::Macro(automation::Action::Stop)),
             ),
             _ => {
@@ -395,15 +492,29 @@ impl Bars<'_> {
                     },
                 };
                 let title = match id {
-                    "tab.close" if self.side => "分割を解除",
-                    "tab.pin" if self.pinned => "タブの固定を解除",
-                    "tab.pin" => "タブを固定",
-                    "view.toolbar" => "ツールバー",
-                    "view.sidebar" => "フォルダペイン",
-                    "macro.toggle" => "マクロ欄",
-                    "macro.record" if e.macros.recording => "記録を停止",
-                    "macro.record" => "マクロの記録を開始",
-                    "view.text" => "テキスト",
+                    "tab.close" if self.side => {
+                        tr!("分割を解除", "Remove split", "取消拆分", "분할 해제")
+                    }
+                    "tab.pin" if self.pinned => tr!(
+                        "タブの固定を解除",
+                        "Unpin tab",
+                        "取消固定标签页",
+                        "탭 고정 해제"
+                    ),
+                    "tab.pin" => tr!("タブを固定", "Pin tab", "固定标签页", "탭 고정"),
+                    "view.toolbar" => tr!("ツールバー", "Toolbar", "工具栏", "도구 모음"),
+                    "view.sidebar" => tr!("フォルダペイン", "Folder pane", "文件夹窗格", "폴더 창"),
+                    "macro.toggle" => tr!("マクロ欄", "Macro panel", "宏面板", "매크로 패널"),
+                    "macro.record" if e.macros.recording => {
+                        tr!("記録を停止", "Stop recording", "停止录制", "녹화 중지")
+                    }
+                    "macro.record" => tr!(
+                        "マクロの記録を開始",
+                        "Start recording macro",
+                        "开始录制宏",
+                        "매크로 녹화 시작"
+                    ),
+                    "view.text" => tr!("テキスト", "Text", "文本", "텍스트"),
                     _ => &row.name,
                 };
                 if !(self.side
@@ -431,7 +542,12 @@ impl Bars<'_> {
                             | Command::Format(_)
                     )
                 {
-                    reason = Some("分割元のペインへ移動してください");
+                    reason = Some(tr!(
+                        "分割元のペインへ移動してください",
+                        "Switch to the original pane",
+                        "请切换到原窗格",
+                        "원래 창으로 이동하세요"
+                    ));
                 }
                 // Menu commands target the document. Do not edit it while
                 // the user is entering a filter, search or macro name.
@@ -441,7 +557,12 @@ impl Bars<'_> {
                     if matches!(cmd, Command::Source(..))
                         && !(matches!(cmd, Command::Source("c", _)) && (grid || tree))
                     {
-                        reason = Some("原文に移動してください");
+                        reason = Some(tr!(
+                            "原文に移動してください",
+                            "Switch to the source",
+                            "请切换到源文本",
+                            "원문으로 이동하세요"
+                        ));
                     }
                     if (self.filter
                         || e.find.visible
@@ -462,7 +583,12 @@ impl Bars<'_> {
                                 | Command::Macro(automation::Action::Play(_))
                         )
                     {
-                        reason = Some("文書に移動してください");
+                        reason = Some(tr!(
+                            "文書に移動してください",
+                            "Switch to the document",
+                            "请切换到文档",
+                            "문서로 이동하세요"
+                        ));
                     }
                 }
                 (title.to_string(), Job::Run(cmd.clone()))
@@ -498,7 +624,7 @@ impl Bars<'_> {
     }
     fn x(&self, group: Group) -> f32 {
         self.brand_width()
-            + HEADS
+            + heads()
                 .iter()
                 .take_while(|h| h.0 != group)
                 .map(|h| self.head_width(h.2))
@@ -515,7 +641,7 @@ impl Bars<'_> {
         let item = self.item(id, cx);
         let mut label = hint(self.editor, id, &item.title);
         if let Some(why) = item.reason {
-            label.push_str(&format!("（{why}）"));
+            label.push_str(&trf!("（{why}）", " ({why})", "（{why}）", " ({why})"));
         }
         let enabled = item.reason.is_none();
         let job = item.job;
@@ -582,7 +708,7 @@ impl Bars<'_> {
                     )
                 }),
         );
-        for (group, title, width) in HEADS {
+        for (group, title, width) in heads() {
             line = line.child(
                 div()
                     .id(title)
@@ -688,35 +814,51 @@ impl Bars<'_> {
                 |d| {
                     d.child(
                         self.tool(cx, "seere.open", "external-link", OLIVE)
-                            .w(px(113.))
+                            .min_w(px(113.))
+                            .px_2()
                             .gap_1()
                             .text_xs()
                             .text_color(rgb(OLIVE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(if e.linking {
-                                "連携中…"
+                                tr!("連携中…", "Connecting…", "连接中…", "연결 중…")
                             } else {
-                                "seere で開く"
+                                tr!(
+                                    "seere で開く",
+                                    "Open in seere",
+                                    "用 seere 打开",
+                                    "seere에서 열기"
+                                )
                             }),
                     )
                 },
             )
-            .child(self.button(cx, More, "その他の操作", "ellipsis"));
+            .child(self.button(
+                cx,
+                More,
+                tr!("その他の操作", "More actions", "更多操作", "추가 작업"),
+                "ellipsis",
+            ));
         let show_icons = space >= 200.;
         let format_label = if mode == Mode::Text {
-            "テキスト"
+            tr!("テキスト", "Text", "文本", "텍스트")
         } else {
             mode.name()
         };
         d = d.child(
-            self.button(cx, Format, "文書形式", "chevron-down")
-                .w_auto()
-                .px_2()
-                .gap_1()
-                .text_xs()
-                .when(space >= 180. || mode == Mode::Text, |d| {
-                    d.child(format_label)
-                }),
+            self.button(
+                cx,
+                Format,
+                tr!("文書形式", "Document format", "文档格式", "문서 형식"),
+                "chevron-down",
+            )
+            .w_auto()
+            .px_2()
+            .gap_1()
+            .text_xs()
+            .when(space >= 180. || mode == Mode::Text, |d| {
+                d.child(format_label)
+            }),
         );
         if !labels.is_empty() && self.width >= 366. {
             let mut switch = div()
@@ -728,12 +870,20 @@ impl Bars<'_> {
                 .border_1()
                 .border_color(rgb(LINE))
                 .bg(rgb(OAT));
-            for &(id, title, glyph) in labels {
+            for (id, title, glyph) in labels {
                 let item = self.item(id, cx);
                 let ink = if item.checked { PAPER } else { INK };
                 let label = item.reason.map_or_else(
                     || hint(e, id, &item.title),
-                    |why| format!("{}（{why}）", item.title),
+                    |why| {
+                        trf!(
+                            "{}（{why}）",
+                            "{} ({why})",
+                            "{}（{why}）",
+                            "{} ({why})",
+                            item.title
+                        )
+                    },
                 );
                 let job = item.job;
                 switch = switch.child(
@@ -904,7 +1054,17 @@ impl Bars<'_> {
                 .size(px(22.))
                 .rounded_md()
                 .hover(|d| d.bg(rgb(LINE)))
-                .tooltip(move |_, cx| tip(format!("「{title}」を閉じる"), cx))
+                .tooltip(move |_, cx| {
+                    tip(
+                        trf!(
+                            "「{title}」を閉じる",
+                            "Close “{title}”",
+                            "关闭“{title}”",
+                            "‘{title}’ 닫기"
+                        ),
+                        cx,
+                    )
+                })
                 .on_click(
                     cx.listener(move |s, _, w, cx| s.run(Command::CloseLabel(revision), w, cx)),
                 )
@@ -961,7 +1121,12 @@ impl Bars<'_> {
                 "columns-2",
                 if self.split { OLIVE } else { INK },
             ))
-            .child(self.button(cx, Tabs, "タブの操作", "ellipsis"))
+            .child(self.button(
+                cx,
+                Tabs,
+                tr!("タブの操作", "Tab actions", "标签页操作", "탭 작업"),
+                "ellipsis",
+            ))
             .child(self.tool(cx, "tab.close", "x", INK))
     }
 
@@ -1002,29 +1167,22 @@ impl Bars<'_> {
             _ => 0.,
         };
         let top = f32::min(top, (self.height - MENU_HEIGHT - 116.).max(0.));
-        let width = (self.width - 12.).min(378.);
+        let width = (self.width - 12.).min(450.);
         let x = match group {
             Tabs | More | Format => self.width - width - 7.,
             _ => self.x(group).min(self.width - width - 6.),
         };
         let mut jobs = Vec::new();
         let mut menu = div()
-            .id("menu-list")
-            .absolute()
-            .top(px(top))
-            .left(px(x.max(0.)))
-            .w(px(width))
-            .max_h(px((self.height - MENU_HEIGHT - top - 6.).max(40.)))
+            .w_full()
             .flex()
             .flex_col()
             .bg(rgb(PAPER))
             .rounded_md()
-            .shadow_lg()
             .border_1()
             .border_color(rgb(LINE))
             .p_1()
-            .track_scroll(&self.state.scroll)
-            .overflow_y_scroll()
+            .pr(px(scrollbar::THICKNESS))
             .occlude();
         for (i, id) in group
             .ids(self.editor.tab().mode, self.detached())
@@ -1035,7 +1193,13 @@ impl Bars<'_> {
             let disabled = item.reason.is_some();
             let right = keys(self.editor, id);
             let tooltip = if let Some(reason) = item.reason {
-                format!("{}（{reason}）", item.title)
+                trf!(
+                    "{}（{reason}）",
+                    "{} ({reason})",
+                    "{}（{reason}）",
+                    "{} ({reason})",
+                    item.title
+                )
             } else {
                 hint(self.editor, id, &item.title)
             };
@@ -1131,7 +1295,16 @@ impl Bars<'_> {
                             s.menu().dismiss(cx)
                         }),
                     ))
-                    .child(menu),
+                    .child(
+                        scrollbar::vertical("menu-list", menu, Some(&self.state.scroll))
+                            .absolute()
+                            .top(px(top))
+                            .left(px(x.max(0.)))
+                            .w(px(width))
+                            .max_h(px((self.height - MENU_HEIGHT - top - 6.).max(40.)))
+                            .rounded_md()
+                            .shadow_lg(),
+                    ),
             )
             .capture_key_down(cx.listener(move |s, e: &KeyDownEvent, w, cx| {
                 w.prevent_default();
@@ -1181,7 +1354,7 @@ mod tests {
             Mode::Jsonl,
             Mode::Ndjson,
         ] {
-            for group in HEADS.iter().map(|h| h.0).chain([Format, More, Tabs]) {
+            for group in heads().iter().map(|h| h.0).chain([Format, More, Tabs]) {
                 let main = group.ids(mode, false);
                 let detached = group.ids(mode, true);
                 let shared = main.len().min(detached.len()) - usize::from(group == Windows);

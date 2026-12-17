@@ -233,10 +233,23 @@ pub fn tab_label<'a>(path: &Path, paths: impl Iterator<Item = &'a Path>) -> Stri
 }
 
 fn reorder(tabs: &mut [Tab], active: &mut usize, from: usize, to: usize) -> Result<()> {
-    ensure!(from < tabs.len() && to < tabs.len(), "タブが変わりました");
+    ensure!(
+        from < tabs.len() && to < tabs.len(),
+        tr!(
+            "タブが変わりました",
+            "The tab changed",
+            "标签页已更改",
+            "탭이 변경되었습니다"
+        )
+    );
     ensure!(
         tabs[from].pinned == tabs[to].pinned,
-        "固定タブは固定タブ同士で移動できます"
+        tr!(
+            "固定タブは固定タブ同士で移動できます",
+            "Pinned tabs can only move among pinned tabs",
+            "固定标签页只能在固定标签页之间移动",
+            "고정 탭은 고정 탭 간에만 이동할 수 있습니다"
+        )
     );
     if from < to {
         tabs[from..=to].rotate_left(1);
@@ -259,10 +272,20 @@ fn close_target(tabs: &[Tab], revision: Revision, discard: bool) -> Result<usize
     let at = tabs
         .iter()
         .position(|t| !t.views.hidden && t.file.document().same_document(revision))
-        .context("タブが変更されました。もう一度確認してください")?;
+        .context(tr!(
+            "タブが変更されました。もう一度確認してください",
+            "The tab changed. Check again",
+            "标签页已更改，请重新确认",
+            "탭이 변경되었습니다. 다시 확인하세요"
+        ))?;
     ensure!(
         !discard || tabs[at].file.document().revision() == revision,
-        "内容が変わりました。もう一度確認してください"
+        tr!(
+            "内容が変わりました。もう一度確認してください",
+            "The content changed. Check again",
+            "内容已更改，请重新确认",
+            "내용이 변경되었습니다. 다시 확인하세요"
+        )
     );
     Ok(at)
 }
@@ -283,8 +306,24 @@ fn pin(tabs: &mut [Tab], active: &mut usize) {
 
 impl Editor {
     pub fn ready_to_open(&self, cx: &Context<Self>) -> Result<()> {
-        ensure!(self.confirm.is_none(), "確認中の操作を完了してください");
-        ensure!(!self.macros.recording, "マクロの記録を停止してください");
+        ensure!(
+            self.confirm.is_none(),
+            tr!(
+                "確認中の操作を完了してください",
+                "Finish the pending action",
+                "请完成待确认的操作",
+                "확인 중인 작업을 완료하세요"
+            )
+        );
+        ensure!(
+            !self.macros.recording,
+            tr!(
+                "マクロの記録を停止してください",
+                "Stop macro recording",
+                "请停止录制宏",
+                "매크로 기록을 중지하세요"
+            )
+        );
         self.ready_to_close(cx)
     }
 
@@ -326,7 +365,15 @@ impl Editor {
         let tab = &self.tabs[at];
         let shared = self.has_window(at);
         if !shared {
-            ensure!(!tab.loading.saving, "保存完了後に閉じてください");
+            ensure!(
+                !tab.loading.saving,
+                tr!(
+                    "保存完了後に閉じてください",
+                    "Wait for saving to finish before closing",
+                    "保存完成后再关闭",
+                    "저장 완료 후 닫으세요"
+                )
+            );
             if tab.file.document().dirty() && !discard {
                 self.confirm = Some(Confirm::Tab(tab.file.document().revision()));
                 return Ok(());
@@ -371,7 +418,12 @@ impl Editor {
                     .workspace
                     .closed
                     .last()
-                    .context("閉じたファイルはありません")?
+                    .context(tr!(
+                        "閉じたファイルはありません",
+                        "No closed files",
+                        "没有已关闭的文件",
+                        "닫은 파일이 없습니다"
+                    ))?
                     .clone();
                 return self.open(path, None, cx);
             }
@@ -383,19 +435,32 @@ impl Editor {
             Favorite(path) => self.workspace.tree.favorite(&path),
             Remove(path) => {
                 self.workspace.tree.remove(&path);
-                self.notice = "一覧から外しました。ファイルはそのままです".into();
+                self.notice = tr!(
+                    "一覧から外しました。ファイルはそのままです",
+                    "Removed from list. File unchanged",
+                    "已从列表移除，文件未更改",
+                    "목록에서 제거했습니다. 파일은 그대로입니다"
+                )
+                .into();
             }
             Refresh => self.workspace.tree.refresh(),
             CopyPath => {
-                let path = self
-                    .tab()
-                    .file
-                    .path()
-                    .context("ファイルを選択してください")?;
+                let path = self.tab().file.path().context(tr!(
+                    "ファイルを選択してください",
+                    "Select a file",
+                    "请选择文件",
+                    "파일을 선택하세요"
+                ))?;
                 cx.write_to_clipboard(ClipboardItem::new_string(
                     path.to_string_lossy().into_owned(),
                 ));
-                self.notice = "ファイルのパスをコピーしました".into();
+                self.notice = tr!(
+                    "ファイルのパスをコピーしました",
+                    "File path copied",
+                    "已复制文件路径",
+                    "파일 경로를 복사했습니다"
+                )
+                .into();
                 return Ok(());
             }
             Clear | Reveal => {
@@ -407,7 +472,12 @@ impl Editor {
                         .tab()
                         .file
                         .path()
-                        .context("ファイルを選択してください")?
+                        .context(tr!(
+                            "ファイルを選択してください",
+                            "Select a file",
+                            "请选择文件",
+                            "파일을 선택하세요"
+                        ))?
                         .to_path_buf();
                     self.workspace.reveal_path(path);
                 }

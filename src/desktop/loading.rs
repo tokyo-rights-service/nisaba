@@ -30,23 +30,40 @@ impl Tab {
     }
     pub fn status(&self) -> String {
         if self.loading.saving {
-            return "保存中…".into();
+            return tr!("保存中…", "Saving…", "正在保存…", "저장 중…").into();
         }
         let Some((done, total)) = self.file.stream_progress() else {
             return String::new();
         };
         if let Some(message) = &self.loading.failure {
-            return format!("読込停止　{message}");
+            return trf!(
+                "読込停止　{message}",
+                "Loading stopped · {message}",
+                "加载停止　{message}",
+                "불러오기 중단 · {message}"
+            );
         }
         if self.has_more() {
             let state = if self.loading.task.is_some() {
-                "読込中"
+                tr!("読込中", "Loading", "正在加载", "불러오는 중")
             } else {
-                "一時停止"
+                tr!("一時停止", "Paused", "已暂停", "일시 중지")
             };
-            return format!("{state} {}%　完了まで保存不可", done * 100 / total.max(1));
+            return trf!(
+                "{state} {}%　完了まで保存不可",
+                "{state} {}% · Save available when complete",
+                "{state} {}%　完成后才能保存",
+                "{state} {}% · 완료 후 저장 가능",
+                done * 100 / total.max(1)
+            );
         }
-        format!("読込完了　{:.1} MiB", total as f64 / 1048576.)
+        trf!(
+            "読込完了　{:.1} MiB",
+            "Loaded {:.1} MiB",
+            "已加载 {:.1} MiB",
+            "{:.1} MiB 불러옴",
+            total as f64 / 1048576.
+        )
     }
 
     pub fn update_page(&mut self, text: &str, position: ViewState) -> Result<()> {
@@ -165,7 +182,15 @@ impl Editor {
         self.toggle_reader_at(self.active, cx)
     }
     pub(super) fn toggle_reader_at(&mut self, index: usize, cx: &mut Context<Self>) -> Result<()> {
-        ensure!(self.tabs[index].has_more(), "読み込みは完了しています");
+        ensure!(
+            self.tabs[index].has_more(),
+            tr!(
+                "読み込みは完了しています",
+                "Loading is complete",
+                "加载完成",
+                "불러오기가 완료되었습니다"
+            )
+        );
         if self.tabs[index].loading.task.is_some() {
             self.tabs[index].pause();
         } else {
@@ -181,7 +206,13 @@ impl Editor {
             self.sync(cx);
             self.schedule(cx);
         } else if self.tab().has_more() && matches!(m, Move::Forward) {
-            self.notice = "ここまで読み込み済みです".into()
+            self.notice = tr!(
+                "ここまで読み込み済みです",
+                "Loaded up to here",
+                "已加载至此",
+                "여기까지 불러왔습니다"
+            )
+            .into()
         }
     }
 
@@ -227,11 +258,14 @@ impl Editor {
     }
 
     pub(super) fn aligned_rows(&self, text: &str) -> Result<Rows> {
-        self.rows.context("行の位置を確認中です")?.aligned(
-            text,
-            self.tab().mode.delimiter() as u8,
-            self.tab().at_eof(),
-        )
+        self.rows
+            .context(tr!(
+                "行の位置を確認中です",
+                "Locating the line…",
+                "正在定位行…",
+                "줄 위치 확인 중"
+            ))?
+            .aligned(text, self.tab().mode.delimiter() as u8, self.tab().at_eof())
     }
 
     pub(super) fn save_stream(
@@ -250,10 +284,23 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let tab = &self.tabs[index];
-        ensure!(!tab.loading.saving, "保存中です");
+        ensure!(
+            !tab.loading.saving,
+            tr!(
+                "保存中です",
+                "Saving in progress",
+                "正在保存",
+                "저장 중입니다"
+            )
+        );
         ensure!(
             tab.file.document().complete(),
-            "読み込みが終わるまで保存できません"
+            tr!(
+                "読み込みが終わるまで保存できません",
+                "Wait for loading to finish before saving",
+                "请在加载完成后保存",
+                "불러온 후 저장할 수 있습니다"
+            )
         );
         let mut copy = tab.file.streamed_copy()?;
         let id = tab.file.document().revision();
@@ -299,9 +346,15 @@ impl Editor {
                             return;
                         }
                         if current {
-                            "保存後の追加編集があります".to_owned()
+                            tr!(
+                                "保存後の追加編集があります",
+                                "More edits since the last save",
+                                "保存后有新的编辑",
+                                "저장 후 추가로 편집했습니다"
+                            )
+                            .to_owned()
                         } else {
-                            "保存しました".to_owned()
+                            tr!("保存しました", "Saved", "已保存", "저장했습니다").to_owned()
                         }
                     }
                     Err(e) => e.to_string(),

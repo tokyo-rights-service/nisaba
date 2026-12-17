@@ -51,7 +51,13 @@ impl Codec {
             Charset::Utf8 => Ok(b"\xef\xbb\xbf"),
             Charset::Utf16Le => Ok(b"\xff\xfe"),
             Charset::Utf16Be => Ok(b"\xfe\xff"),
-            _ => bail!("{} は BOM に対応していません", self.charset.name()),
+            _ => bail!(trf!(
+                "{} は BOM に対応していません",
+                "{} does not support a BOM",
+                "{} 不支持 BOM",
+                "{} 인코딩은 BOM을 지원하지 않습니다",
+                self.charset.name()
+            )),
         }
     }
 
@@ -86,7 +92,12 @@ impl Codec {
             } else if hints[0] >= 2 && hints[0] > 4 * hints[1] {
                 Charset::Utf16Be
             } else {
-                bail!("NUL を含むため文字コードを指定してください")
+                bail!(tr!(
+                    "NUL を含むため文字コードを指定してください",
+                    "Choose an encoding for data containing NUL",
+                    "数据包含 NUL，请指定编码",
+                    "NUL이 포함되어 있습니다. 인코딩을 지정하세요"
+                ))
             }
         } else if bytes.is_ascii() {
             if bytes.contains(&0x1b) {
@@ -113,15 +124,23 @@ impl Codec {
                     charset: *charset,
                     bom: false,
                 }),
-                [] => bail!("文字コードを判定できません。手動で指定してください"),
-                _ => bail!(
+                [] => bail!(tr!(
+                    "文字コードを判定できません。手動で指定してください",
+                    "Could not detect the encoding. Choose one manually.",
+                    "无法检测编码。请手动指定。",
+                    "인코딩을 감지할 수 없습니다. 직접 지정하세요."
+                )),
+                _ => bail!(trf!(
                     "文字コードを指定してください ({})",
+                    "Choose an encoding ({})",
+                    "请选择编码（{}）",
+                    "인코딩을 지정하세요 ({})",
                     matches
                         .iter()
                         .map(|c| c.name())
                         .collect::<Vec<_>>()
                         .join(" / ")
-                ),
+                )),
             };
         };
         let codec = Self {
@@ -138,8 +157,13 @@ impl Codec {
         let prefix = self.prefix()?;
         ensure!(
             bytes.starts_with(prefix) && (self.bom || Encoding::for_bom(bytes).is_none()),
-            "{} と BOM の指定が一致しません",
-            self.charset.name()
+            trf!(
+                "{} と BOM の指定が一致しません",
+                "{} does not match the specified BOM",
+                "{} 与指定的 BOM 不匹配",
+                "{} 인코딩이 지정한 BOM과 일치하지 않습니다",
+                self.charset.name()
+            )
         );
         let mut offset = prefix.len();
         let mut decoder = self.charset.encoding().new_decoder_without_bom_handling();
@@ -152,11 +176,14 @@ impl Codec {
             match result {
                 DecoderResult::InputEmpty => return Ok(()),
                 DecoderResult::OutputFull => continue,
-                DecoderResult::Malformed(len, extra) => bail!(
+                DecoderResult::Malformed(len, extra) => bail!(trf!(
                     "{} で読めないデータがあります (バイト位置 {})",
+                    "Invalid {} data at byte offset {}",
+                    "{} 数据无效（字节偏移量 {}）",
+                    "{} 인코딩으로 읽을 수 없습니다(바이트 위치 {})",
                     self.charset.name(),
                     offset - usize::from(len) - usize::from(extra)
-                ),
+                )),
             }
         }
     }
@@ -193,12 +220,15 @@ impl Codec {
                     match result {
                         EncoderResult::InputEmpty => break,
                         EncoderResult::OutputFull => continue,
-                        EncoderResult::Unmappable(ch) => bail!(
+                        EncoderResult::Unmappable(ch) => bail!(trf!(
                             "{} で表現できない文字 {:?} (UTF-8 バイト位置 {})",
+                            "{} cannot encode {:?} at UTF-8 byte offset {}",
+                            "{} 无法表示字符 {:?}（UTF-8 字节偏移量 {}）",
+                            "{} 인코딩으로 {:?} 문자를 표현할 수 없습니다(UTF-8 바이트 위치 {})",
                             self.charset.name(),
                             ch,
                             text[..offset].char_indices().next_back().map_or(0, |p| p.0)
-                        ),
+                        )),
                     }
                 }
             }
@@ -213,20 +243,28 @@ impl Codec {
                     .take_while(|(a, b)| a == b)
                     .map(|(c, _)| c.len_utf8())
                     .sum::<usize>();
-                bail!(
+                bail!(trf!(
                     "{} の変換で文字が変化します (UTF-8 バイト位置 {})",
+                    "{} conversion changes text at UTF-8 byte offset {}",
+                    "{} 转换会更改字符（UTF-8 字节偏移量 {}）",
+                    "{} 변환 시 문자가 변경됩니다(UTF-8 바이트 위치 {})",
                     self.charset.name(),
                     matched
-                );
+                ));
             }
             matched += chunk.len();
             Ok(())
         })?;
         ensure!(
             matched == text.len(),
-            "{} の変換で文字が変化します (UTF-8 バイト位置 {})",
-            self.charset.name(),
-            matched
+            trf!(
+                "{} の変換で文字が変化します (UTF-8 バイト位置 {})",
+                "{} conversion changes text at UTF-8 byte offset {}",
+                "{} 转换会更改字符（UTF-8 字节偏移量 {}）",
+                "{} 변환 시 문자가 변경됩니다(UTF-8 바이트 위치 {})",
+                self.charset.name(),
+                matched
+            )
         );
         Ok(out)
     }

@@ -9,17 +9,37 @@ use objc2_foundation::{NSNumber, NSPoint, NSRect, NSSize, ns_string};
 use raw_window_handle::RawWindowHandle;
 
 fn native_window(win: &Window) -> Result<Retained<NSWindow>> {
-    MainThreadMarker::new().context("画面の調整にはメインスレッドが必要です")?;
+    MainThreadMarker::new().context(tr!(
+        "画面の調整にはメインスレッドが必要です",
+        "Display adjustment requires the main thread",
+        "调整屏幕需要主线程",
+        "화면 조정에는 메인 스레드가 필요합니다"
+    ))?;
     let handle = raw_window_handle::HasWindowHandle::window_handle(win)
         .ok()
-        .context("窓の情報を取得できません")?;
+        .context(tr!(
+            "窓の情報を取得できません",
+            "Could not get window information",
+            "无法获取窗口信息",
+            "창 정보를 가져올 수 없습니다"
+        ))?;
     let RawWindowHandle::AppKit(raw) = handle.as_raw() else {
-        bail!("AppKit の窓を取得できません");
+        bail!(tr!(
+            "AppKit の窓を取得できません",
+            "Could not access the AppKit window",
+            "无法获取 AppKit 窗口",
+            "AppKit 창을 가져올 수 없습니다"
+        ));
     };
     // SAFETY: GPUI's borrowed AppKit handle supplies a live NSView on the
     // main thread. Only its retained NSWindow crosses the task boundary.
     let view = unsafe { raw.ns_view.cast::<NSView>().as_ref() };
-    view.window().context("表示先の窓がありません")
+    view.window().context(tr!(
+        "表示先の窓がありません",
+        "No destination window",
+        "没有目标窗口",
+        "대상 창이 없습니다"
+    ))
 }
 
 fn screen_id(screen: &NSScreen) -> Option<DisplayId> {
@@ -68,7 +88,12 @@ pub(super) fn apply(
     cx: &App,
 ) -> Result<()> {
     let native = native_window(win)?;
-    let screen = screen_for(display).context("移動先のディスプレイが見つかりません")?;
+    let screen = screen_for(display).context(tr!(
+        "移動先のディスプレイが見つかりません",
+        "Destination display not found",
+        "找不到目标显示器",
+        "대상 디스플레이를 찾을 수 없습니다"
+    ))?;
     let frame = screen.frame();
     let size = NSSize::new(rect.size.width.into(), rect.size.height.into());
     let origin = NSPoint::new(

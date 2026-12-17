@@ -17,17 +17,46 @@ pub fn format_with_indent(text: &str, pretty: bool, width: usize) -> Result<Stri
 fn validated(text: &str, dialect: Dialect) -> Result<Analysis> {
     let tree = analyze(text, dialect);
     if let Some(issue) = tree.issues.iter().find(|issue| !issue.warning) {
-        bail!("{}行 {}列　{}", issue.line, issue.column, issue.message);
+        bail!(trf!(
+            "{}行 {}列　{}",
+            "Line {}, column {} · {}",
+            "第 {} 行第 {} 列　{}",
+            "{}행 {}열　{}",
+            issue.line,
+            issue.column,
+            issue.message
+        ));
     }
-    ensure!(!tree.nodes.is_empty(), "JSON の値がありません");
+    ensure!(
+        !tree.nodes.is_empty(),
+        tr!(
+            "JSON の値がありません",
+            "Missing JSON value",
+            "缺少 JSON 值",
+            "JSON 값이 없습니다"
+        )
+    );
     Ok(tree)
 }
 
 pub fn format_document(text: &str, dialect: Dialect, pretty: bool, width: usize) -> Result<String> {
-    ensure!(matches!(width, 2 | 4 | 8), "インデントの幅が不正です");
+    ensure!(
+        matches!(width, 2 | 4 | 8),
+        tr!(
+            "インデントの幅が不正です",
+            "Invalid indentation width",
+            "缩进宽度无效",
+            "들여쓰기 너비가 올바르지 않습니다"
+        )
+    );
     ensure!(
         !(dialect.lines() && pretty),
-        "JSONL・NDJSON は1行1件のため、複数行に整形できません"
+        tr!(
+            "JSONL・NDJSON は1行1件のため、複数行に整形できません",
+            "JSONL and NDJSON require one record per line. Multiline formatting is unavailable.",
+            "JSONL 和 NDJSON 每行一条记录，无法格式化为多行。",
+            "JSONL과 NDJSON은 한 줄에 한 레코드만 허용하므로 여러 줄로 정렬할 수 없습니다."
+        )
     );
     let tree = validated(text, dialect)?;
     let newline = match text.find(['\r', '\n']).map(|i| &text[i..]) {
@@ -55,7 +84,12 @@ pub fn format_document(text: &str, dialect: Dialect, pretty: bool, width: usize)
     let spelling = |(_, token)| token;
     ensure!(
         tokens(text).map(spelling).eq(tokens(&out).map(spelling)),
-        "変換後の JSON が原文と一致しないため中止しました"
+        tr!(
+            "変換後の JSON が原文と一致しないため中止しました",
+            "Stopped because the converted JSON differs from the source",
+            "转换后的 JSON 与源文本不一致，已停止",
+            "변환한 JSON이 원문과 달라 중단했습니다"
+        )
     );
     Ok(out)
 }
@@ -63,7 +97,12 @@ pub fn format_document(text: &str, dialect: Dialect, pretty: bool, width: usize)
 fn check_size(bytes: usize) -> Result<()> {
     ensure!(
         bytes <= MAX_OUTPUT,
-        "変換後の JSON が 8 MiB を超えるため中止しました"
+        tr!(
+            "変換後の JSON が 8 MiB を超えるため中止しました",
+            "Stopped because the converted JSON exceeds 8 MiB",
+            "转换后的 JSON 超过 8 MiB，已停止",
+            "변환한 JSON이 8 MiB를 넘어 중단했습니다"
+        )
     );
     Ok(())
 }

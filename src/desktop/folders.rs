@@ -78,7 +78,12 @@ pub(super) fn check_directory(path: &Path) -> io::Result<()> {
     if !valid(path) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "フォルダの場所が不正です",
+            tr!(
+                "フォルダの場所が不正です",
+                "Invalid folder location",
+                "文件夹位置无效",
+                "잘못된 폴더 위치입니다"
+            ),
         ));
     }
     // A restored root or a previously listed ancestor may since have been
@@ -88,7 +93,12 @@ pub(super) fn check_directory(path: &Path) -> io::Result<()> {
         if link(&meta) || !meta.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "通常のフォルダではありません",
+                tr!(
+                    "通常のフォルダではありません",
+                    "Not a regular folder",
+                    "不是普通文件夹",
+                    "일반 폴더가 아닙니다"
+                ),
             ));
         }
     }
@@ -104,7 +114,12 @@ pub fn check_file(path: &Path) -> io::Result<()> {
     if link(&meta) || !meta.is_file() || path.canonicalize()?.as_os_str() != path.as_os_str() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "ファイルの場所が変わりました",
+            tr!(
+                "ファイルの場所が変わりました",
+                "The file location changed",
+                "文件位置已更改",
+                "파일 위치가 변경되었습니다"
+            ),
         ));
     }
     Ok(())

@@ -61,7 +61,7 @@ impl Panel {
             .enumerate()
             .filter(|(_, f)| {
                 if q.is_empty() {
-                    f.group == preferences::GROUPS[self.group]
+                    f.group == self.group
                 } else {
                     f.matches(&q)
                 }
@@ -69,7 +69,7 @@ impl Panel {
             .map(|(n, _)| n)
             .collect();
         if !q.is_empty() {
-            rows.sort_by_key(|&i| FIELDS[i].id != q && FIELDS[i].title.to_lowercase() != q);
+            rows.sort_by_key(|&i| FIELDS[i].id != q && FIELDS[i].title().to_lowercase() != q);
         }
         rows
     }
@@ -84,6 +84,7 @@ impl Editor {
         State::current(self.input.read(cx).settings())
     }
     pub fn reflect_settings(&mut self, previous: Option<&Options>, cx: &mut Context<Self>) {
+        self.refresh_language(cx);
         let o = self.input.read(cx).settings().options.clone();
         if previous.is_none_or(|p| {
             p.font != o.font || p.font_size != o.font_size || p.tab_width != o.tab_width
@@ -137,7 +138,16 @@ impl Editor {
         let mut next = self.preference_state(cx);
         next.options.seere_path = if let Some(path) = path {
             bridge::validate_executable(bridge::App::Nisaba, path)?;
-            Some(path.to_str().context("パスを保存できません")?.to_owned())
+            Some(
+                path.to_str()
+                    .context(tr!(
+                        "パスを保存できません",
+                        "Cannot save this path",
+                        "无法保存此路径",
+                        "경로를 저장할 수 없습니다"
+                    ))?
+                    .to_owned(),
+            )
         } else {
             None
         };
@@ -184,8 +194,17 @@ impl Editor {
             k.map = map.clone();
             k.generation = std::sync::Arc::new(());
         }
-        k.message = warning.unwrap_or_else(|| "設定を保存しました".into());
-        self.reflect_shared_preferences(&previous.options, cx)
+        self.reflect_shared_preferences(&previous.options, cx)?;
+        self.keyboard.message = warning.unwrap_or_else(|| {
+            tr!(
+                "設定を保存しました",
+                "Settings saved",
+                "已保存设置",
+                "설정을 저장했습니다"
+            )
+            .into()
+        });
+        Ok(())
     }
     fn plan(
         &mut self,
@@ -198,7 +217,11 @@ impl Editor {
         let current = self.preference_state(cx);
         let mut changes = current.changes(&next);
         if reset && current.options.seere_path.is_some() {
-            changes.push(("seere の場所".into(), "手動指定".into(), "自動検出".into()));
+            changes.push((
+                tr!("seere の場所", "seere location", "seere 位置", "seere 위치").into(),
+                tr!("手動指定", "Manual", "手动指定", "직접 지정").into(),
+                tr!("自動検出", "Auto-detect", "自动检测", "자동 감지").into(),
+            ));
         }
         if let Some(map) = &keys {
             for item in &self.keyboard.items {
@@ -207,7 +230,7 @@ impl Editor {
                 if old != new {
                     let label = |keys: &[String]| {
                         if keys.is_empty() {
-                            "未割当".into()
+                            tr!("未割当", "Unassigned", "未分配", "할당 안 됨").into()
                         } else {
                             commands::label(keys)
                         }
@@ -218,9 +241,14 @@ impl Editor {
         }
         Plan {
             title: if reset {
-                "設定を初期化"
+                tr!("設定を初期化", "Reset settings", "重置设置", "설정 초기화")
             } else {
-                "インポートの確認"
+                tr!(
+                    "インポートの確認",
+                    "Review import",
+                    "确认导入",
+                    "가져오기 확인"
+                )
             },
             note,
             changes,
@@ -232,7 +260,15 @@ impl Editor {
     }
     fn transfer_preferences(&mut self, import: bool, cx: &Context<Self>) -> Result<()> {
         let path = Path::new(self.keyboard.value.read(cx).text());
-        ensure!(path.is_absolute(), "ファイルの絶対パスを指定してください");
+        ensure!(
+            path.is_absolute(),
+            tr!(
+                "ファイルの絶対パスを指定してください",
+                "Enter an absolute file path",
+                "请输入文件的绝对路径",
+                "파일의 절대 경로를 입력하세요"
+            )
+        );
         session::check_destination(path)?;
         let state = self.preference_state(cx);
         if import {
@@ -243,14 +279,20 @@ impl Editor {
                 &self.keyboard.map,
                 keyboard::valid,
             )?;
-            let mut note = format!(
+            let mut note = trf!(
                 "除外　不明な設定 {}　未導入フォント {}",
+                "Skipped  ·  Unknown settings {}  ·  Missing fonts {}",
+                "已跳过　未知设置 {}　缺失字体 {}",
+                "제외　알 수 없는 설정 {}　없는 글꼴 {}",
                 p.unknown,
                 usize::from(p.missing_font)
             );
             if let Some(keys) = &p.keys {
-                note.push_str(&format!(
+                note.push_str(&trf!(
                     "　不明な機能 {}　未導入マクロ {}　非対応キー {}　競合 {}",
+                    "  ·  Unknown commands {}  ·  Missing macros {}  ·  Unsupported keys {}  ·  Conflicts {}",
+                    "　未知命令 {}　缺失宏 {}　不支持的按键 {}　冲突 {}",
+                    "　알 수 없는 명령 {}　없는 매크로 {}　지원하지 않는 키 {}　충돌 {}",
                     keys.unknown, keys.missing_macros, keys.unsupported, keys.conflicts
                 ));
             }
@@ -259,10 +301,21 @@ impl Editor {
             let keys = self.preferences.include_keys.then_some(&self.keyboard.map);
             ensure!(
                 keys.is_none() || self.keyboard.warning.is_empty(),
-                "キー設定の読込状態を確認してください"
+                tr!(
+                    "キー設定の読込状態を確認してください",
+                    "Check that keyboard shortcuts loaded correctly",
+                    "请确认快捷键设置已正确加载",
+                    "단축키 설정을 올바르게 불러왔는지 확인하세요"
+                )
             );
             key_store::export(path, &preferences::export(&state, keys)?)?;
-            self.keyboard.message = "設定を書き出しました".into();
+            self.keyboard.message = tr!(
+                "設定を書き出しました",
+                "Settings exported",
+                "已导出设置",
+                "설정을 내보냈습니다"
+            )
+            .into();
         }
         Ok(())
     }
@@ -338,7 +391,12 @@ impl Editor {
                 let value = f
                     .choices(&self.preferences.fonts)
                     .get(n)
-                    .context("値を選択してください")?
+                    .context(tr!(
+                        "値を選択してください",
+                        "Select a value",
+                        "请选择一个值",
+                        "값을 선택하세요"
+                    ))?
                     .0
                     .clone();
                 next.set(f, value, &self.preferences.fonts)?;
@@ -353,15 +411,29 @@ impl Editor {
                 let mut p = self.plan(
                     State::default(),
                     None,
-                    "キー割当・マクロ・文書・復元記録・ウィンドウ座標は保持します".into(),
+                    tr!(
+                        "キー割当・マクロ・文書・復元記録・ウィンドウ座標は保持します",
+                        "Shortcuts, macros, documents, recovery data and window positions will be kept.",
+                        "保留快捷键、宏、文档、恢复记录和窗口位置。",
+                        "단축키, 매크로, 문서, 복구 기록과 창 위치는 유지됩니다."
+                    ).into(),
                     true,
                     cx,
                 );
                 if a == Center {
                     p.center = true;
-                    p.title = "ウィンドウ位置をリセット";
-                    p.note =
-                        "各窓を今の画面の中央に戻し、次回も標準サイズで開きます。編集中の文書は残ります。".into();
+                    p.title = tr!(
+                        "ウィンドウ位置をリセット",
+                        "Reset window positions",
+                        "重置窗口位置",
+                        "창 위치 재설정"
+                    );
+                    p.note = tr!(
+                        "各窓を今の画面の中央に戻し、次回も標準サイズで開きます。編集中の文書は残ります。",
+                        "Center all windows on the current screen and use the default size at next launch. Documents stay open.",
+                        "所有窗口将移至当前屏幕中央，下次以默认大小打开。正在编辑的文档会保留。",
+                        "모든 창을 현재 화면 중앙으로 옮기고 다음 실행 시 기본 크기로 엽니다. 편집 중인 문서는 유지됩니다."
+                    ).into();
                     p.changes.clear();
                 }
                 self.preferences.plan = Some(p);
@@ -375,9 +447,19 @@ impl Editor {
                         .include_keys
                         .then(|| self.keyboard.defaults.clone());
                     let note = if keys.is_some() {
-                        "キー割当も初期化します。マクロ・文書・復元記録は保持します"
+                        tr!(
+                            "キー割当も初期化します。マクロ・文書・復元記録は保持します",
+                            "Shortcuts will also reset. Macros, documents and recovery data will be kept.",
+                            "同时重置快捷键。保留宏、文档和恢复记录。",
+                            "단축키도 초기화합니다. 매크로, 문서와 복구 기록은 유지됩니다."
+                        )
                     } else {
-                        "キー割当・マクロ・文書・復元記録は保持します"
+                        tr!(
+                            "キー割当・マクロ・文書・復元記録は保持します",
+                            "Shortcuts, macros, documents and recovery data will be kept.",
+                            "保留快捷键、宏、文档和恢复记录。",
+                            "단축키, 매크로, 문서와 복구 기록은 유지됩니다."
+                        )
                     };
                     self.preferences.plan =
                         Some(self.plan(State::default(), keys, note.into(), true, cx));
@@ -398,9 +480,12 @@ impl Editor {
             Accept => match self.preferences.screen {
                 Screen::List => {
                     let rows = self.preferences.fields(self.keyboard.query.read(cx).text());
-                    let i = *rows
-                        .get(self.preferences.selected)
-                        .context("該当する設定がありません")?;
+                    let i = *rows.get(self.preferences.selected).context(tr!(
+                        "該当する設定がありません",
+                        "No matching settings",
+                        "未找到匹配的设置",
+                        "일치하는 설정이 없습니다"
+                    ))?;
                     self.preference_action(Pick(i), win, cx)?;
                 }
                 Screen::Pick(_) => {
@@ -419,11 +504,12 @@ impl Editor {
                     );
                 }
                 Screen::Confirm => {
-                    let p = self
-                        .preferences
-                        .plan
-                        .take()
-                        .context("確認内容がありません")?;
+                    let p = self.preferences.plan.take().context(tr!(
+                        "確認内容がありません",
+                        "Nothing to review",
+                        "没有需要确认的内容",
+                        "확인할 내용이 없습니다"
+                    ))?;
                     if p.center {
                         if let Err(e) = placement::reset() {
                             self.preferences.plan = Some(p);
@@ -434,7 +520,13 @@ impl Editor {
                             Ok(())
                         })?;
                         placement::center(cx);
-                        self.keyboard.message = "ウィンドウの位置をリセットしました".into();
+                        self.keyboard.message = tr!(
+                            "ウィンドウの位置をリセットしました",
+                            "Window positions reset",
+                            "已重置窗口位置",
+                            "창 위치를 재설정했습니다"
+                        )
+                        .into();
                     } else if (p.reset || !p.changes.is_empty())
                         && let Err(e) =
                             self.apply_preferences(p.next.clone(), p.keys.as_ref(), p.reset, cx)
@@ -457,7 +549,13 @@ impl Editor {
                 self.reflect_shared_preferences(&previous.options, cx)?;
                 self.keyboard_action(K::Reload, win, cx)?;
                 self.show_preferences(Screen::List, win, cx);
-                self.keyboard.message = "設定とキー割当を再読込しました".into();
+                self.keyboard.message = tr!(
+                    "設定とキー割当を再読込しました",
+                    "Settings and shortcuts reloaded",
+                    "已重新加载设置和快捷键",
+                    "설정과 단축키를 다시 불러왔습니다"
+                )
+                .into();
             }
             SeerePath(auto) => {
                 if auto {
@@ -467,7 +565,9 @@ impl Editor {
                         files: true,
                         directories: false,
                         multiple: false,
-                        prompt: Some("seere を選択".into()),
+                        prompt: Some(
+                            tr!("seere を選択", "Select seere", "选择 seere", "seere 선택").into(),
+                        ),
                     });
                     cx.spawn(async move |this, cx| {
                         let result = dialog.await;
@@ -484,7 +584,15 @@ impl Editor {
                                     }
                                 }
                                 Ok(Ok(None)) => (),
-                                _ => s.keyboard.message = "seere を選択できませんでした".into(),
+                                _ => {
+                                    s.keyboard.message = tr!(
+                                        "seere を選択できませんでした",
+                                        "Could not select seere",
+                                        "无法选择 seere",
+                                        "seere를 선택할 수 없습니다"
+                                    )
+                                    .into()
+                                }
                             }
                             cx.notify()
                         });
@@ -495,7 +603,13 @@ impl Editor {
             ClearHistory => {
                 self.find.history.clear();
                 self.find.history_visible = false;
-                self.keyboard.message = "検索・置換の履歴を消去しました".into();
+                self.keyboard.message = tr!(
+                    "検索・置換の履歴を消去しました",
+                    "Find and replace history cleared",
+                    "已清除查找和替换历史",
+                    "찾기 및 바꾸기 기록을 지웠습니다"
+                )
+                .into();
             }
             Keys | Macro => {
                 self.keyboard.page = None;

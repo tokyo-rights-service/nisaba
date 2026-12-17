@@ -158,7 +158,16 @@ impl Editor {
     // persisted settings and recovery always belong to the primary editor.
     pub fn document_owner<'a>(&'a self, cx: &'a App) -> Result<&'a Self> {
         match &self.projection {
-            Some(v) => Ok(v.owner.upgrade().context("窓が閉じられました")?.read(cx)),
+            Some(v) => Ok(v
+                .owner
+                .upgrade()
+                .context(tr!(
+                    "窓が閉じられました",
+                    "Window closed",
+                    "窗口已关闭",
+                    "창이 닫혔습니다"
+                ))?
+                .read(cx)),
             None => Ok(self),
         }
     }
@@ -298,7 +307,7 @@ impl Editor {
         .detach();
         cx.subscribe(&input, |s, source, _: &input::PasteRequest, cx| {
             s.notice =
-                "貼り付ける行数と選択箇所数が異なります。主画面で貼り付けを確認してください".into();
+                tr!("貼り付ける行数と選択箇所数が異なります。主画面で貼り付けを確認してください", "Line count differs from the number of selections. Confirm the paste in the main window.", "要粘贴的行数与选区数量不同。请在主窗口确认粘贴。", "붙여넣을 줄 수와 선택 영역 수가 다릅니다. 기본 창에서 붙여넣기를 확인하세요").into();
             s.views.notify_input(&source, &s.notice);
             cx.notify();
         })
@@ -409,11 +418,21 @@ impl Editor {
         let Some(view) = self.views.peers.iter_mut().find(|v| &v.input == input) else {
             return Ok(());
         };
-        let index = tab_index(&self.tabs, view.revision).context("元の文書が閉じられました")?;
+        let index = tab_index(&self.tabs, view.revision).context(tr!(
+            "元の文書が閉じられました",
+            "Original document closed",
+            "原文档已关闭",
+            "원본 문서가 닫혔습니다"
+        ))?;
         let tab = &mut self.tabs[index];
         ensure!(
             view.current(tab.file.document()),
-            "原文が変わりました。入力し直してください"
+            tr!(
+                "原文が変わりました。入力し直してください",
+                "Source changed. Enter the text again.",
+                "源文本已更改。请重新输入。",
+                "원문이 바뀌었습니다. 다시 입력하세요"
+            )
         );
         ensure!(
             self.views.editing.is_none()
@@ -421,7 +440,12 @@ impl Editor {
                 && !self.input.read(cx).composing()
                 && !self.macros.playing()
                 && !self.macros.recording,
-            "主画面で編集中です"
+            tr!(
+                "主画面で編集中です",
+                "Editing in the main window",
+                "正在主窗口编辑",
+                "기본 창에서 편집 중입니다"
+            )
         );
         let text = input.read(cx).text();
         let doc = tab.file.document();
@@ -545,9 +569,22 @@ impl Editor {
             Resize(delta) => {
                 let index = tab_index(
                     &self.tabs,
-                    self.views.side().context("先に分割してください")?.revision,
+                    self.views
+                        .side()
+                        .context(tr!(
+                            "先に分割してください",
+                            "Split the view first",
+                            "请先拆分视图",
+                            "먼저 보기를 분할하세요"
+                        ))?
+                        .revision,
                 )
-                .context("分割先が閉じられました")?;
+                .context(tr!(
+                    "分割先が閉じられました",
+                    "Second pane closed",
+                    "第二个窗格已关闭",
+                    "두 번째 창이 닫혔습니다"
+                ))?;
                 if let Some(split) = &mut self.tabs[index].views.split {
                     split.percent = if delta == 0 {
                         50
@@ -559,7 +596,12 @@ impl Editor {
             Focus => {
                 self.views
                     .side()
-                    .context("先に分割してください")?
+                    .context(tr!(
+                        "先に分割してください",
+                        "Split the view first",
+                        "请先拆分视图",
+                        "먼저 보기를 분할하세요"
+                    ))?
                     .input
                     .update(cx, |i, cx| i.focus(w, cx));
             }
@@ -617,7 +659,13 @@ impl Editor {
             return true;
         }
         if primary_command(command) {
-            self.notice = "主画面に切り替えてから実行してください".into();
+            self.notice = tr!(
+                "主画面に切り替えてから実行してください",
+                "Switch to the main window first",
+                "请先切换到主窗口",
+                "먼저 기본 창으로 전환하세요"
+            )
+            .into();
             cx.notify();
             return true;
         }
@@ -674,17 +722,40 @@ impl Editor {
         self.ready_to_close(cx)?;
         ensure!(
             !self.macros.recording && self.confirm.is_none(),
-            "主画面の操作を完了してください"
+            tr!(
+                "主画面の操作を完了してください",
+                "Finish the action in the main window",
+                "请完成主窗口中的操作",
+                "기본 창에서 작업을 완료하세요"
+            )
         );
         let peer = self
             .views
             .peers
             .iter_mut()
             .find(|v| &v.input == input)
-            .context("ビューが閉じられました")?;
-        let index = tab_index(&self.tabs, peer.revision).context("タブが閉じられました")?;
+            .context(tr!(
+                "ビューが閉じられました",
+                "View closed",
+                "视图已关闭",
+                "보기가 닫혔습니다"
+            ))?;
+        let index = tab_index(&self.tabs, peer.revision).context(tr!(
+            "タブが閉じられました",
+            "Tab closed",
+            "标签页已关闭",
+            "탭이 닫혔습니다"
+        ))?;
         let tab = &self.tabs[index];
-        ensure!(peer.current(tab.file.document()), "原文を更新中です");
+        ensure!(
+            peer.current(tab.file.document()),
+            tr!(
+                "原文を更新中です",
+                "Updating source…",
+                "正在更新源文本…",
+                "원문 업데이트 중…"
+            )
+        );
         self.notice.clear();
         if matches!(
             command,
@@ -692,9 +763,17 @@ impl Editor {
         ) {
             ensure!(
                 tab.file.document().complete(),
-                "読み込みが終わるまで保存できません"
+                tr!(
+                    "読み込みが終わるまで保存できません",
+                    "Cannot save until loading finishes",
+                    "加载完成前无法保存",
+                    "불러오기가 끝날 때까지 저장할 수 없습니다"
+                )
             );
-            ensure!(!tab.loading.saving, "保存中です");
+            ensure!(
+                !tab.loading.saving,
+                tr!("保存中です", "Saving…", "正在保存…", "저장 중…")
+            );
         }
         match command {
             Command::ToggleRead => return self.toggle_reader_at(index, cx),
@@ -722,7 +801,13 @@ impl Editor {
                 }
                 self.tabs[index].file.save()?;
                 self.saved_tab(index, cx);
-                self.notice = format!("{} を保存しました", self.tabs[index].title());
+                self.notice = trf!(
+                    "{} を保存しました",
+                    "Saved {}",
+                    "已保存 {}",
+                    "{} 저장 완료",
+                    self.tabs[index].title()
+                );
             }
             Command::Save | Command::SaveCopy | Command::SaveUtf8 => {
                 let codec = if matches!(command, Command::SaveUtf8) {

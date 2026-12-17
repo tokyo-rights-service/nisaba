@@ -15,12 +15,14 @@ pub enum Move {
     Last,
 }
 
-pub const MOVES: [(&str, Move); 4] = [
-    ("先頭", Move::First),
-    ("前へ", Move::Back),
-    ("次へ", Move::Forward),
-    ("末尾", Move::Last),
-];
+pub fn moves() -> [(&'static str, Move); 4] {
+    [
+        (tr!("先頭", "First", "首页", "처음"), Move::First),
+        (tr!("前へ", "Previous", "上一页", "이전"), Move::Back),
+        (tr!("次へ", "Next", "下一页", "다음"), Move::Forward),
+        (tr!("末尾", "Last", "末页", "마지막"), Move::Last),
+    ]
+}
 fn edge(b: &Buffer, at: usize, forward: bool) -> usize {
     if at == 0 || at >= b.len() {
         return at.min(b.len());
@@ -176,7 +178,15 @@ impl Tab {
         col: usize,
         text: &str,
     ) -> anyhow::Result<(Range<usize>, String)> {
-        anyhow::ensure!(rows.simple == self.simple, "区切りの設定が変わりました");
+        anyhow::ensure!(
+            rows.simple == self.simple,
+            tr!(
+                "区切りの設定が変わりました",
+                "Delimiter settings changed",
+                "分隔符设置已更改",
+                "구분 기호 설정이 변경되었습니다"
+            )
+        );
         let (span, mut value) = self
             .table(&source[rows.skip..])
             .replacement(row, col, text)?;
@@ -191,7 +201,15 @@ impl Tab {
             && b.byte(absolute.start - 1) == Some(b'\r')
             && b.byte(absolute.end) == Some(b'\n')
         {
-            anyhow::ensure!(!self.simple, "単純区切りのままでは行と列を保てません");
+            anyhow::ensure!(
+                !self.simple,
+                tr!(
+                    "単純区切りのままでは行と列を保てません",
+                    "Simple delimiters cannot preserve these rows and columns",
+                    "简单分隔无法保留现有行和列",
+                    "단순 구분으로 행과 열을 유지할 수 없습니다"
+                )
+            );
             value = "\"\"".into();
         }
         Ok((absolute, value))
@@ -431,11 +449,19 @@ impl Rows {
         }
         let line = self.record_start + 1;
         if self.field == Field::Invalid || (self.field == Field::Quoted && eof) {
-            anyhow::bail!(
-                "{line} 行目からの引用を確認してください。原文で編集するか単純区切りを選べます"
-            );
+            anyhow::bail!(trf!(
+                "{line} 行目からの引用を確認してください。原文で編集するか単純区切りを選べます",
+                "Check quoting from line {line}. Edit the source or use simple delimiters",
+                "请检查第 {line} 行起的引号。可编辑源文本或选择简单分隔",
+                "{line}번째 줄부터 따옴표를 확인하세요. 원문을 편집하거나 단순 구분을 선택할 수 있습니다"
+            ));
         }
-        anyhow::bail!("{line} 行目からのレコードの途中です。この区間は原文で編集できます")
+        anyhow::bail!(trf!(
+            "{line} 行目からのレコードの途中です。この区間は原文で編集できます",
+            "Part of a record starting on line {line}. Edit this section in the source",
+            "这是第 {line} 行起的部分记录，可在源文本中编辑此段",
+            "{line}번째 줄부터 시작한 레코드의 일부입니다. 원문에서 이 구간을 편집할 수 있습니다"
+        ))
     }
 }
 

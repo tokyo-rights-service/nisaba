@@ -5,12 +5,12 @@ use tree::{Action as J, MAX_LABEL_BYTES, Pick};
 
 fn kind_name(k: Kind) -> &'static str {
     match k {
-        Kind::Array => "配列",
-        Kind::Object => "オブジェクト",
-        Kind::Number => "数値",
-        Kind::String => "文字列",
+        Kind::Array => tr!("配列", "Array", "数组", "배열"),
+        Kind::Object => tr!("オブジェクト", "Object", "对象", "객체"),
+        Kind::Number => tr!("数値", "Number", "数字", "숫자"),
+        Kind::String => tr!("文字列", "String", "字符串", "문자열"),
         Kind::Null => "null",
-        Kind::Bool => "真偽値",
+        Kind::Bool => tr!("真偽値", "Boolean", "布尔值", "불리언"),
     }
 }
 
@@ -28,13 +28,28 @@ fn single_line(s: &str) -> String {
 
 fn oversized(s: &str) -> String {
     let prefix = single_line(&s[..s.floor_char_boundary(96)]);
-    format!("省略 · クリックで原文へ　{prefix}…")
+    trf!(
+        "省略 · クリックで原文へ　{prefix}…",
+        "Shortened · Click for source  {prefix}…",
+        "已省略，点击查看源文本　{prefix}…",
+        "생략됨 · 클릭하여 원문 보기　{prefix}…"
+    )
 }
 
 fn value(raw: &str, kind: Kind, count: usize) -> String {
     match kind {
-        Kind::Array => format!("[ {count} 件 ]"),
-        Kind::Object => format!("{{ {count} 件 }}"),
+        Kind::Array => trf!(
+            "[ {count} 件 ]",
+            "[ {count} ]",
+            "[ {count} 项 ]",
+            "[ {count}개 ]"
+        ),
+        Kind::Object => trf!(
+            "{{ {count} 件 }}",
+            "{{ {count} }}",
+            "{{ {count} 项 }}",
+            "{{ {count}개 }}"
+        ),
         _ if raw.len() > MAX_LABEL_BYTES => oversized(raw),
         Kind::String => match serde_json::from_str::<String>(raw) {
             Ok(s) if s.is_empty() => "\"\"".into(),
@@ -78,25 +93,66 @@ impl Editor {
         kind: Kind,
         cx: &Context<Self>,
     ) -> Div {
-        line = line.child(format!("元の型　{}", kind_name(n.kind)));
+        line = line.child(trf!(
+            "元の型　{}",
+            "Original type  {}",
+            "原类型　{}",
+            "원래 유형　{}",
+            kind_name(n.kind)
+        ));
         if tree::scalar(n.kind) {
-            line = line.child(div().ml_3().text_color(rgb(MUTED)).child("適用する型"));
+            line = line.child(div().ml_3().text_color(rgb(MUTED)).child(tr!(
+                "適用する型",
+                "New type",
+                "新类型",
+                "새 유형"
+            )));
             for k in [Kind::String, Kind::Number, Kind::Bool, Kind::Null] {
                 line = line.child(button(cx, kind_name(k), Command::JsonType(k), k == kind));
             }
         }
         line.child(div().ml_2().text_color(rgb(MUTED)).child(match kind {
-            Kind::String => "引用符を含む JSON 文字列を入力",
-            Kind::Number => "例　1.00、-20、1e3",
-            Kind::Bool => "true または false を入力",
-            Kind::Null => "null を入力",
-            _ => "同じ型の JSON 値を入力",
+            Kind::String => tr!(
+                "引用符を含む JSON 文字列を入力",
+                "Enter a JSON string with quotes",
+                "请输入带引号的 JSON 字符串",
+                "따옴표를 포함한 JSON 문자열 입력"
+            ),
+            Kind::Number => tr!(
+                "例　1.00、-20、1e3",
+                "Example  1.00, -20, 1e3",
+                "示例　1.00、-20、1e3",
+                "예시　1.00, -20, 1e3"
+            ),
+            Kind::Bool => tr!(
+                "true または false を入力",
+                "Enter true or false",
+                "请输入 true 或 false",
+                "true 또는 false 입력"
+            ),
+            Kind::Null => tr!("null を入力", "Enter null", "请输入 null", "null 입력"),
+            _ => tr!(
+                "同じ型の JSON 値を入力",
+                "Enter a JSON value of the same type",
+                "请输入同类型的 JSON 值",
+                "같은 유형의 JSON 값 입력"
+            ),
         }))
         .child(div().flex_1())
         .child(if cfg!(target_os = "macos") {
-            "⌘ Enter で適用　Esc で取消"
+            tr!(
+                "⌘ Enter で適用　Esc で取消",
+                "⌘ Enter apply · Esc cancel",
+                "⌘ Enter 应用　Esc 取消",
+                "⌘ Enter 적용　Esc 취소"
+            )
         } else {
-            "Ctrl+Enter で適用　Esc で取消"
+            tr!(
+                "Ctrl+Enter で適用　Esc で取消",
+                "Ctrl+Enter apply · Esc cancel",
+                "Ctrl+Enter 应用　Esc 取消",
+                "Ctrl+Enter 적용　Esc 취소"
+            )
         })
     }
 
@@ -107,16 +163,26 @@ impl Editor {
             .min_w_full()
             .whitespace_nowrap();
         if self.tab().mode.dialect().is_some_and(json::Dialect::lines) {
-            row = row.child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(MUTED))
-                    .child("1 行 1 件・整形不可"),
-            );
+            row = row.child(div().text_xs().text_color(rgb(MUTED)).child(tr!(
+                "1 行 1 件・整形不可",
+                "One per line · Formatting unavailable",
+                "每行一项，无法格式化",
+                "한 줄에 한 항목 · 서식 지정 불가"
+            )));
         } else {
-            row = row.child(button(cx, "整形", Command::Format(true), false));
+            row = row.child(button(
+                cx,
+                tr!("整形", "Format", "格式化", "서식 지정"),
+                Command::Format(true),
+                false,
+            ));
         }
-        row = row.child(button(cx, "圧縮", Command::Format(false), false));
+        row = row.child(button(
+            cx,
+            tr!("圧縮", "Minify", "压缩", "압축"),
+            Command::Format(false),
+            false,
+        ));
         if let Some(n) = self.json_node() {
             row = row
                 .child(
@@ -128,21 +194,36 @@ impl Editor {
                 )
                 .child(div().flex_1())
                 .when(n.duplicate, |d| {
-                    d.child(div().text_color(rgb(BROWN)).text_xs().child("重複パス"))
+                    d.child(div().text_color(rgb(BROWN)).text_xs().child(tr!(
+                        "重複パス",
+                        "Duplicate path",
+                        "重复路径",
+                        "중복 경로"
+                    )))
                 })
                 .child(button(
                     cx,
-                    "パスをコピー",
+                    tr!("パスをコピー", "Copy path", "复制路径", "경로 복사"),
                     Command::Json(J::CopyPath),
                     false,
                 ))
-                .child(button(cx, "値を編集", Command::Json(J::Edit), false));
+                .child(button(
+                    cx,
+                    tr!("値を編集", "Edit value", "编辑值", "값 편집"),
+                    Command::Json(J::Edit),
+                    false,
+                ));
         } else {
             row = row.child(div().ml_3().flex_shrink_0().text_color(rgb(MUTED)).child(
                 if self.tree.index.is_none() {
-                    "解析中…"
+                    tr!("解析中…", "Parsing…", "正在解析…", "분석 중…")
                 } else {
-                    "原文またはツリーで値を選択"
+                    tr!(
+                        "原文またはツリーで値を選択",
+                        "Select a value in the source or tree",
+                        "请在源文本或树中选择值",
+                        "원문 또는 트리에서 값 선택"
+                    )
                 },
             ));
         }
@@ -155,9 +236,16 @@ impl Editor {
             && let Some(issue) = index.data.issues.get(index.issue)
         {
             let count = index.data.issues.len();
-            let msg = format!(
+            let msg = trf!(
                 "{}　{} 行 {} 桁　{}",
-                if issue.warning { "注意" } else { "エラー" },
+                "{}  Ln {}, Col {}  {}",
+                "{}　第 {} 行第 {} 列　{}",
+                "{}　{}행 {}열　{}",
+                if issue.warning {
+                    tr!("注意", "Warning", "警告", "경고")
+                } else {
+                    tr!("エラー", "Error", "错误", "오류")
+                },
                 issue.line,
                 issue.column,
                 issue.message
@@ -176,12 +264,17 @@ impl Editor {
                         .child(format!("{} / {count}", index.issue + 1))
                         .child(button(
                             cx,
-                            "該当箇所へ",
+                            tr!("該当箇所へ", "Go to issue", "转到此处", "위치로 이동"),
                             Command::Json(J::Issue(false)),
                             false,
                         ))
                         .when(count > 1, |d| {
-                            d.child(button(cx, "次の診断", Command::Json(J::Issue(true)), false))
+                            d.child(button(
+                                cx,
+                                tr!("次の診断", "Next issue", "下一问题", "다음 문제"),
+                                Command::Json(J::Issue(true)),
+                                false,
+                            ))
                         }),
                 )
                 .h(px(34.))
@@ -202,12 +295,12 @@ impl Editor {
         if let Some(index) = &self.tree.index {
             let rows = index.rows.len();
             if rows == 0 {
-                body = body.child(
-                    div()
-                        .p_4()
-                        .text_color(rgb(MUTED))
-                        .child("表示できる値がありません。原文を確認してください。"),
-                );
+                body = body.child(div().p_4().text_color(rgb(MUTED)).child(tr!(
+                    "表示できる値がありません。原文を確認してください。",
+                    "No values to display. Check the source.",
+                    "没有可显示的值，请检查源文本。",
+                    "표시할 값이 없습니다. 원문을 확인하세요."
+                )));
             } else {
                 let [key, value] = index.columns;
                 let contents = div()
@@ -216,8 +309,9 @@ impl Editor {
                     .flex_shrink_0()
                     .h_full()
                     .w_full()
-                    .min_w(key + value + px(24. + 91.))
-                    .pb(px(7.))
+                    .min_w(key + value + px(24. + 91. + scrollbar::THICKNESS))
+                    .pr(px(scrollbar::THICKNESS))
+                    .pb(px(scrollbar::THICKNESS))
                     .child(
                         div()
                             .flex()
@@ -227,9 +321,25 @@ impl Editor {
                             .border_b_1()
                             .border_color(rgb(HAIR))
                             .text_color(rgb(OLIVE))
-                            .child(div().flex_1().min_w(key).pl_2().child("キー"))
-                            .child(div().flex_1().min_w(value).child("値"))
-                            .child(div().w(px(91.)).flex_shrink_0().child("型")),
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(key)
+                                    .pl_2()
+                                    .child(tr!("キー", "Key", "键", "키")),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(value)
+                                    .child(tr!("値", "Value", "值", "값")),
+                            )
+                            .child(
+                                div()
+                                    .w(px(91.))
+                                    .flex_shrink_0()
+                                    .child(tr!("型", "Type", "类型", "유형")),
+                            ),
                     )
                     .child(
                         uniform_list(
@@ -247,7 +357,12 @@ impl Editor {
                         .min_h_0(),
                     );
                 body = body
-                    .child(horizontal("json-content", contents).flex_1().w_full())
+                    .child(
+                        horizontal("json-content", contents)
+                            .flex_1()
+                            .w_full()
+                            .child(scrollbar::list_track("json-rows", &self.tree.scroll, None)),
+                    )
                     .child(
                         horizontal(
                             "json-footer",
@@ -264,13 +379,24 @@ impl Editor {
                                 .text_xs()
                                 .border_t_1()
                                 .border_color(rgb(HAIR))
-                                .child(format!("{rows} / {} 項目", index.data.nodes.len()))
-                                .child(div().flex_shrink_0().child("ダブルクリック・Enter で編集"))
+                                .child(trf!(
+                                    "{rows} / {} 項目",
+                                    "{rows} / {} items",
+                                    "{rows} / {} 项",
+                                    "{rows} / {}개",
+                                    index.data.nodes.len()
+                                ))
+                                .child(div().flex_shrink_0().child(tr!(
+                                    "ダブルクリック・Enter で編集",
+                                    "Double-click or press Enter to edit",
+                                    "双击或按 Enter 编辑",
+                                    "두 번 클릭 또는 Enter로 편집"
+                                )))
                                 .child(div().flex_1())
                                 .when(rows < index.data.nodes.len(), |d| {
                                     d.child(button(
                                         cx,
-                                        "すべて展開",
+                                        tr!("すべて展開", "Expand all", "全部展开", "모두 펼치기"),
                                         Command::Json(J::Expand),
                                         false,
                                     ))
@@ -296,7 +422,7 @@ impl Editor {
         let n = &index.data.nodes[ix];
         let key = self.tree.key.unwrap();
         let label = if n.depth == 0 && key.1.dialect().is_some_and(json::Dialect::lines) {
-            format!("{} 行　$", n.line)
+            trf!("{} 行　$", "Ln {}  $", "第 {} 行　$", "{}행　$", n.line)
         } else if n.key.is_empty() {
             "\"\"".to_string()
         } else if n.key.len() > MAX_LABEL_BYTES {
@@ -350,7 +476,7 @@ impl Editor {
                         .text_xs()
                         .ml_1()
                         .text_color(rgb(BROWN))
-                        .child("重複"),
+                        .child(tr!("重複", "Duplicate", "重复", "중복")),
                 )
             });
         let raw = self

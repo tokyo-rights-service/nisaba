@@ -2,7 +2,11 @@
 
 ## Can I switch the interface to English?
 
-This preview uses Japanese labels. For an English way to find commands, press **Ctrl+Shift+P** and type an ID such as `file.saveAs` or `view.markdown`. The [menu guide](Home.md#read-the-japanese-interface) lists the main labels and keyboard shortcuts.
+Yes. In preview 4, press **Ctrl+Shift+P**, type `app.preferences` and press **Enter**. Search for `language` and select **English**. The [display language](Settings-and-shortcuts.md#change-the-display-language) changes in every open window. If you have an older preview, [update the app](Installation.md#update-or-remove) first.
+
+## Why can I only scroll through part of a large file?
+
+The [vertical scrollbar](Files-and-windows.md#vertical-scrolling) tracks the current page while you work with a [large file](Large-files.md). Use the page controls to move to another section.
 
 ## Why is Save unavailable?
 
@@ -18,7 +22,7 @@ Check the selected format. CSV uses commas and TSV uses tabs. A quoted field can
 
 ## Why is my JSON tree or Markdown preview missing?
 
-Use **表示 → 文書形式** to select the right format, then **分割** to see the source beside the structured view. Files over 8 MiB open in [large-file mode](Large-files.md). There, Markdown and JSON use the source editor only.
+Use **View → Document format** to select the right format, then **Split** to see the source beside the structured view. Files over 8 MiB open in [large-file mode](Large-files.md). There, Markdown and JSON use the source editor only.
 
 ## Why did Ctrl+W close just one pane?
 
@@ -26,7 +30,7 @@ Use **表示 → 文書形式** to select the right format, then **分割** to s
 
 ## Where did my unsaved note go?
 
-In the main window press **Ctrl+Shift+P**, enter `session.recovery` and check the document list. If a tab is marked **救出** (rescued), save it to a new file. The [recovery guide](Recovery.md) explains which changes can be restored and where to look for older records.
+In the main window press **Ctrl+Shift+P**, enter `session.recovery` and check the document list. If a tab is marked **Recovered**, save it to a new file. The [recovery guide](Recovery.md) explains which changes can be restored and where to look for older records.
 
 ## Does nisaba edit Excel workbooks?
 

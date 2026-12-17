@@ -35,13 +35,21 @@ VIAddVersionKey "LegalCopyright" "Copyright Tokyo Rights Service Inc. and nisaba
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Japanese"
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "Korean"
 
 LangString WrongCPU ${LANG_ENGLISH} "This installer requires ${ARCH} Windows. Choose the download for your PC."
 LangString WrongCPU ${LANG_JAPANESE} "このインストーラーは ${ARCH} 版 Windows 専用です。お使いの PC に合う版を選んでください。"
+LangString WrongCPU ${LANG_SIMPCHINESE} "此安装程序仅适用于 ${ARCH} 版 Windows。请选择与电脑匹配的版本。"
+LangString WrongCPU ${LANG_KOREAN} "이 설치 프로그램은 ${ARCH} Windows 전용입니다. PC에 맞는 버전을 선택하세요."
 LangString Conflict ${LANG_ENGLISH} "nisaba cannot replace an existing file or registration. Check the installation folder and Start menu."
 LangString Conflict ${LANG_JAPANESE} "既存のファイルまたは登録情報を保護するため中止しました。インストール先とスタートメニューを確認してください。"
+LangString Conflict ${LANG_SIMPCHINESE} "为保护现有文件或注册信息，安装已停止。请检查安装文件夹和开始菜单。"
+LangString Conflict ${LANG_KOREAN} "기존 파일이나 등록 정보를 보호하기 위해 설치를 중단했습니다. 설치 폴더와 시작 메뉴를 확인하세요."
 LangString Failed ${LANG_ENGLISH} "Close nisaba and check free space and folder permissions before trying again."
 LangString Failed ${LANG_JAPANESE} "nisaba を終了し、空き容量とフォルダーのアクセス権を確認してから再試行してください。"
+LangString Failed ${LANG_SIMPCHINESE} "请关闭 nisaba，检查可用磁盘空间和文件夹权限，然后重试。"
+LangString Failed ${LANG_KOREAN} "nisaba를 닫고 디스크 여유 공간과 폴더 권한을 확인한 후 다시 시도하세요."
 
 Function .onInit
   ; The NSIS bootstrapper itself runs under x86 emulation on both targets.

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Using nisaba</title>
-  <meta name="description" content="Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The app and samples are in Japanese. Select a screenshot to enlarge it.">
+  <meta name="description" content="Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The screenshots show the English interface with Japanese sample files. Select a screenshot to enlarge it.">
   <meta property="og:title" content="Using nisaba">
-  <meta property="og:description" content="Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The app and samples are in Japanese. Select a screenshot to enlarge it.">
+  <meta property="og:description" content="Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The screenshots show the English interface with Japanese sample files. Select a screenshot to enlarge it.">
   <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
   <meta property="og:url" content="https://nisaba.rights.tokyo/guide-en">
   <link rel="canonical" href="https://nisaba.rights.tokyo/guide-en">
@@ -35,7 +35,7 @@
     <section class="inner guide-head">
       <a href="en.html">← nisaba home</a>
       <h1>Using nisaba</h1>
-      <p>Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The app and samples are in Japanese. Select a screenshot to enlarge it.</p>
+      <p>Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The screenshots show the English interface with Japanese sample files. Select a screenshot to enlarge it.</p>
       <div class="files">
         <strong>Practice files</strong>
         <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
@@ -43,17 +43,22 @@
         <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
       </div>
     </section>
+    <section class="inner tips" id="language">
+      <h2>Change the display language</h2>
+      <p>Click the gear at the top right and open <b>Settings → General → Display language</b>. Choose English, Japanese, Simplified Chinese or Korean. If the current language is unfamiliar, type <code>language</code> in the settings search box.</p>
+      <p>The default, <b>Follow system</b>, uses the Windows display language and falls back to English. Your choice applies to all windows and persists after restart. Document contents and filenames stay the same.</p>
+    </section>
     <section class="inner walk" id="table">
       <div>
         <span class="kicker">01　CSV / TSV</span>
         <h2>Change the batch size from 24 to 28</h2>
         <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
         <ol>
-          <li>Open bakery.tsv and choose <b lang="ja">表</b> (Table) at the top right.</li>
+          <li>Open bakery.tsv and choose <b>Table</b> at the top right.</li>
           <li>In the walnut roll row (<span lang="ja">くるみの丸パン</span>), double-click <code>24</code> and replace it with <code>28</code>.</li>
-          <li>Press <kbd>Ctrl+Enter</kbd> to apply. Choose <b lang="ja">分割</b> (Split) and check that the tabs on either side of 28 are still there in the source.</li>
+          <li>Press <kbd>Ctrl+Enter</kbd> to apply. Choose <b>Split</b> and check that the tabs on either side of 28 are still there in the source.</li>
         </ol>
-        <p>When nisaba detects CSV or TSV data in a <code>.txt</code> file or a file without an extension, it opens the source and table side by side. If the format is unclear, it opens plain text. Choose <b lang="ja">表示 → 文書形式</b> (View → Document format) to switch.</p>
+        <p>When nisaba detects CSV or TSV data in a <code>.txt</code> file or a file without an extension, it opens the source and table side by side. If the format is unclear, it opens plain text. Choose <b>View → Document format</b> to switch.</p>
       </div>
       <a class="screen" href="screens/standard-menu.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="Bakery production sheet with the walnut roll row selected"></a>
     </section>
@@ -63,9 +68,9 @@
         <h2>Update the recipe checklist</h2>
         <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
         <ol>
-          <li>Open recipe.md and choose <b lang="ja">分割</b> (Split).</li>
+          <li>Open recipe.md and choose <b>Split</b>.</li>
           <li>In the preview, check the second task, <span lang="ja">生地をこねる</span> (knead the dough).</li>
-          <li>The source changes from <code>[ ]</code> to <code>[x]</code>. Choose <b lang="ja">プレビュー</b> (Preview) to read the entire recipe.</li>
+          <li>The source changes from <code>[ ]</code> to <code>[x]</code>. Choose <b>Preview</b> to read the entire recipe.</li>
         </ol>
       </div>
       <a class="screen" href="screens/recipe.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="Markdown recipe shown alongside its preview"></a>
@@ -76,7 +81,7 @@
         <h2>Change the unit price</h2>
         <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
         <ol>
-          <li>Open bread.json and choose <b lang="ja">分割</b> (Split).</li>
+          <li>Open bread.json and choose <b>Split</b>.</li>
           <li>Double-click <span lang="ja">単価</span> (unit price) in the tree and change <code>220</code> to <code>240</code>. Keep the number type.</li>
           <li>Press <kbd>Ctrl+Enter</kbd> to apply and check the source. Expand <span lang="ja">材料</span> (ingredients) to explore the array.</li>
         </ol>
@@ -84,8 +89,10 @@
       <a class="screen" href="screens/bread.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="Product data in JSON source and tree views"></a>
     </section>
     <section class="inner tips" id="panes">
-      <h2>Resize panes and close tabs</h2>
-      <p>Drag the right edge of the folder pane to change its width. In <b lang="ja">分割</b> (Split), drag the divider between the source and the table, Markdown preview or JSON tree.</p>
+      <h2>Resize panes, scroll and close tabs</h2>
+      <p>Drag the right edge of the folder pane to change its width. In <b>Split</b>, drag the divider between the source and the table, Markdown preview or JSON tree.</p>
+      <p>When a document or list is taller than its pane, drag the thumb on the right or click the track to jump. If two stacked panes cannot fit in a short window, use the outermost scrollbar to bring the lower pane into view.</p>
+      <p>For large files loaded in stages, the scrollbar covers the current page. Use the page controls to move to another page.</p>
       <p>A horizontal scrollbar appears at the bottom of each view when the content is too wide. Drag it to scroll a table or preview without moving the source.</p>
       <p>Click the × next to a tab name to close it without first selecting it. These controls work in both the main window and separate windows.</p>
     </section>

@@ -145,15 +145,36 @@ impl Step {
 pub fn validate(steps: &[Step]) -> Result<()> {
     ensure!(
         !steps.is_empty() && steps.len() <= MAX_STEPS,
-        "マクロの操作数が範囲外です"
+        tr!(
+            "マクロの操作数が範囲外です",
+            "Macro action count out of range",
+            "宏操作数超出范围",
+            "매크로 작업 수가 범위를 벗어났습니다"
+        )
     );
     let valid_column = |d: char, n: usize| matches!(d, ',' | '\t') && n < 1_000_000;
     let mut total = 0;
     for step in steps {
         total += step.text_bytes();
-        ensure!(total <= MAX_TEXT, "マクロ内の文字列が 1 MiB を超えています");
+        ensure!(
+            total <= MAX_TEXT,
+            tr!(
+                "マクロ内の文字列が 1 MiB を超えています",
+                "Macro text exceeds 1 MiB",
+                "宏中的字符串超过 1 MiB",
+                "매크로 문자열이 1 MiB를 넘습니다"
+            )
+        );
         match step {
-            Step::Text(s) => ensure!(!s.is_empty(), "空の入力操作です"),
+            Step::Text(s) => ensure!(
+                !s.is_empty(),
+                tr!(
+                    "空の入力操作です",
+                    "Empty input action",
+                    "输入操作为空",
+                    "입력 작업이 비어 있습니다"
+                )
+            ),
             Step::SelectCell {
                 delimiter,
                 rows,
@@ -166,17 +187,32 @@ pub fn validate(steps: &[Step]) -> Result<()> {
                 ..
             } => ensure!(
                 valid_column(*delimiter, *column) && rows.unsigned_abs() <= 1_073_741_824,
-                "セル指定が不正です"
+                tr!(
+                    "セル指定が不正です",
+                    "Invalid cell reference",
+                    "单元格指定无效",
+                    "셀 지정이 올바르지 않습니다"
+                )
             ),
             Step::Find { query, .. } | Step::Replace { query, .. } => {
                 ensure!(
                     query.column.is_none_or(|(d, n)| valid_column(d, n)),
-                    "検索列が不正です"
+                    tr!(
+                        "検索列が不正です",
+                        "Invalid search column",
+                        "搜索列无效",
+                        "검색 열이 올바르지 않습니다"
+                    )
                 );
                 // Avoid reporting the pattern, which may contain private text.
                 ensure!(
                     Query::new(&query.pattern, query.options.clone()).is_ok(),
-                    "マクロの検索条件が不正です"
+                    tr!(
+                        "マクロの検索条件が不正です",
+                        "Invalid macro search options",
+                        "宏搜索条件无效",
+                        "매크로 검색 조건이 올바르지 않습니다"
+                    )
                 );
             }
             _ => {}

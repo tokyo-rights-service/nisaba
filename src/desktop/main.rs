@@ -1,8 +1,11 @@
 //! GPUI interaction probe. The editor widget mirrors a single revision. Only
 //! committed changes are sent to the shared document, never IME pre-edit text.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+#[macro_use]
+extern crate nisaba;
 mod automation;
 mod bridge;
+mod language;
 mod scrollbar;
 mod seere;
 
@@ -79,7 +82,7 @@ enum Mode {
 impl Mode {
     fn name(self) -> &'static str {
         match self {
-            Self::Text => "原文",
+            Self::Text => tr!("原文", "Source", "源文本", "원문"),
             Self::Tsv => "TSV",
             Self::Csv => "CSV",
             Self::Markdown => "Markdown",
@@ -217,15 +220,42 @@ impl Tab {
         }
     }
     fn title(&self) -> String {
-        let name = self
-            .file
+        self.title_data().to_string()
+    }
+
+    fn title_data(&self) -> TabTitle {
+        if let Some(name) = &self.rescued {
+            return TabTitle::Recovered(name.clone());
+        }
+        self.file
             .path()
             .and_then(Path::file_name)
-            .map(|n| n.to_string_lossy())
-            .unwrap_or("新規メモ".into());
-        self.rescued
-            .as_ref()
-            .map_or_else(|| name.into_owned(), |n| format!("救出・{n}"))
+            .map_or(TabTitle::Untitled, |name| {
+                TabTitle::File(name.to_string_lossy().into_owned())
+            })
+    }
+}
+
+// Retain the original name separately from any translated label. A real file
+// can have exactly the same name as the default title in any language.
+enum TabTitle {
+    File(String),
+    Recovered(String),
+    Untitled,
+}
+
+impl std::fmt::Display for TabTitle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File(name) => f.write_str(name),
+            Self::Untitled => f.write_str(tr!("新規メモ", "New note", "新建笔记", "새 메모")),
+            Self::Recovered(n) => f.write_str(&trf!(
+                "救出・{n}",
+                "Recovered · {n}",
+                "已恢复 · {n}",
+                "복구됨 · {n}"
+            )),
+        }
     }
 }
 
@@ -258,6 +288,7 @@ enum Panel {
 }
 
 struct Editor {
+    ui_language: nisaba::i18n::Language,
     menu: chrome::State,
     projection: Option<panes::Projection>,
     views: panes::Hub,
@@ -391,7 +422,7 @@ impl Editor {
                 match event {
                     input::Recorded::Command(step) => app.capture_step(step.clone(), cx),
                     input::Recorded::Unsupported => {
-                        app.stop_recording("入力を相対位置に変換できないため記録を停止しました", cx)
+                        app.stop_recording(tr!("入力を相対位置に変換できないため記録を停止しました", "Recording stopped because input could not be mapped to a relative position", "无法将输入转换为相对位置，已停止录制", "입력을 상대 위치로 변환할 수 없어 기록을 중지했습니다"), cx)
                     }
                 }
                 cx.notify();
@@ -455,7 +486,15 @@ impl Editor {
                 let input = widget.read(cx);
                 if let Err(e) = app.tab_mut().update_page(input.text(), input.state()) {
                     if app.macros.recording {
-                        app.stop_recording("原文を更新できないため記録を停止しました", cx);
+                        app.stop_recording(
+                            tr!(
+                                "原文を更新できないため記録を停止しました",
+                                "Recording stopped because the source could not be updated",
+                                "无法更新源文本，已停止录制",
+                                "원문을 업데이트할 수 없어 기록을 중지했습니다"
+                            ),
+                            cx,
+                        );
                     }
                     app.notice = e.to_string();
                     app.sync(cx);
@@ -488,6 +527,7 @@ impl Editor {
         let primary = projection.is_none();
         let macros = automation::Controls::new(primary, cx);
         Self {
+            ui_language: nisaba::i18n::language(),
             projection,
             views: Default::default(),
             preferences: Default::default(),
@@ -559,7 +599,12 @@ impl Editor {
                 && !self.views.composing(cx)
                 && !self.filter.read(cx).composing()
                 && !self.find.composing(cx),
-            "編集中の入力を確定してください"
+            tr!(
+                "編集中の入力を確定してください",
+                "Finish the current input first",
+                "请先确认当前输入",
+                "편집 중인 입력을 확정하세요"
+            )
         );
         self.confirm = None;
         self.remember_selection(cx);
@@ -579,8 +624,12 @@ impl Editor {
         background: bool,
         cx: &mut Context<Self>,
     ) -> Result<usize> {
-        folders::check_file(&path)
-            .context("ファイルの場所を確認できません。フォルダを更新してください")?;
+        folders::check_file(&path).context(tr!(
+            "ファイルの場所を確認できません。フォルダを更新してください",
+            "Cannot locate the file. Refresh the folder",
+            "无法确定文件位置，请刷新文件夹",
+            "파일 위치를 찾을 수 없습니다. 폴더를 새로 고치세요"
+        ))?;
         session::check_destination(&path)?;
         if let Some(i) = self
             .tabs
@@ -590,7 +639,15 @@ impl Editor {
             return Ok(i);
         }
         let meta = path.metadata()?;
-        ensure!(meta.is_file(), "通常ファイルを選んでください");
+        ensure!(
+            meta.is_file(),
+            tr!(
+                "通常ファイルを選んでください",
+                "Select a regular file",
+                "请选择普通文件",
+                "일반 파일을 선택하세요"
+            )
+        );
         let (file, reader) = if meta.len() > 8 * 1024 * 1024 {
             let (file, reader) = FileSession::start_stream(&path)?;
             (file, Some(reader))
@@ -604,7 +661,12 @@ impl Editor {
         };
         ensure!(
             file.path() == Some(path.as_path()),
-            "ファイルの場所が変わりました"
+            tr!(
+                "ファイルの場所が変わりました",
+                "The file location changed",
+                "文件位置已更改",
+                "파일 위치가 변경되었습니다"
+            )
         );
         let mode = Mode::for_open(&path, &file);
         self.tabs.push(Tab::opened(file, mode));
@@ -631,7 +693,15 @@ impl Editor {
                         s.open_paths(paths, cx);
                     }
                     Ok(Ok(None)) => (),
-                    _ => s.notice = "ファイル選択を利用できません。起動引数から開けます".into(),
+                    _ => {
+                        s.notice = tr!(
+                            "ファイル選択を利用できません。起動引数から開けます",
+                            "File picker unavailable. Open the file from the command line",
+                            "文件选择器不可用，可通过启动参数打开文件",
+                            "파일 선택기를 사용할 수 없습니다. 명령줄에서 파일을 여세요"
+                        )
+                        .into()
+                    }
                 }
                 cx.notify();
             });
@@ -651,14 +721,14 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         let suggested = match mode {
-            Mode::Markdown => "議事録.md",
-            Mode::Tsv => "明細.tsv",
-            Mode::Csv => "明細.csv",
-            Mode::Json => "作品.json",
-            Mode::Jsonc => "作品.jsonc",
-            Mode::Jsonl => "作品.jsonl",
-            Mode::Ndjson => "作品.ndjson",
-            _ => "メモ.txt",
+            Mode::Markdown => tr!("議事録.md", "Minutes.md", "会议记录.md", "회의록.md"),
+            Mode::Tsv => tr!("明細.tsv", "Details.tsv", "明细.tsv", "명세.tsv"),
+            Mode::Csv => tr!("明細.csv", "Details.csv", "明细.csv", "명세.csv"),
+            Mode::Json => tr!("作品.json", "Work.json", "作品.json", "작품.json"),
+            Mode::Jsonc => tr!("作品.jsonc", "Work.jsonc", "作品.jsonc", "작품.jsonc"),
+            Mode::Jsonl => tr!("作品.jsonl", "Work.jsonl", "作品.jsonl", "작품.jsonl"),
+            Mode::Ndjson => tr!("作品.ndjson", "Work.ndjson", "作品.ndjson", "작품.ndjson"),
+            _ => tr!("メモ.txt", "Note.txt", "笔记.txt", "메모.txt"),
         };
         let home = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let path = cx.prompt_for_new_path(&home, Some(suggested));
@@ -705,14 +775,32 @@ impl Editor {
                                     cx.notify();
                                     return;
                                 }
-                                format!("{} で保存しました", codec.charset.name())
+                                trf!(
+                                    "{} で保存しました",
+                                    "Saved as {}",
+                                    "已按 {} 保存",
+                                    "{} 형식으로 저장했습니다",
+                                    codec.charset.name()
+                                )
                             }
                             Err(e) => e.to_string(),
                         }
                     }
-                    (Ok(Ok(Some(_))), _) => "文書が変わったため保存を中止しました".into(),
+                    (Ok(Ok(Some(_))), _) => tr!(
+                        "文書が変わったため保存を中止しました",
+                        "Save canceled because the document changed",
+                        "文档已更改，已取消保存",
+                        "문서가 변경되어 저장을 취소했습니다"
+                    )
+                    .into(),
                     (Ok(Ok(None)), _) => String::new(),
-                    _ => "保存先を選べませんでした".into(),
+                    _ => tr!(
+                        "保存先を選べませんでした",
+                        "Could not select a save location",
+                        "无法选择保存位置",
+                        "저장 위치를 선택할 수 없습니다"
+                    )
+                    .into(),
                 };
                 // A cancelled Save As may refer to an earlier revision of the
                 // same tab, even after other tabs have moved or been closed.
@@ -737,26 +825,61 @@ impl Editor {
             Target::Cell(row, col) => {
                 let rows = self.aligned_rows(&source)?;
                 let index = self.tab().table(&source[rows.skip..]);
-                let mut cells = index
-                    .cells(*row, *col..*col + 1)
-                    .context("行が変わりました")?;
-                ensure!(*col < index.width, "列が変わりました");
+                let mut cells = index.cells(*row, *col..*col + 1).context(tr!(
+                    "行が変わりました",
+                    "The row changed",
+                    "行已更改",
+                    "행이 변경되었습니다"
+                ))?;
+                ensure!(
+                    *col < index.width,
+                    tr!(
+                        "列が変わりました",
+                        "The column changed",
+                        "列已更改",
+                        "열이 변경되었습니다"
+                    )
+                );
                 let cell = cells.pop();
-                cell_line =
-                    Some((rows.physical + index.line(*row).context("行が変わりました")?) as u64);
+                cell_line = Some(
+                    (rows.physical
+                        + index.line(*row).context(tr!(
+                            "行が変わりました",
+                            "The row changed",
+                            "行已更改",
+                            "행이 변경되었습니다"
+                        ))?) as u64,
+                );
                 if self.macros.recording {
                     ensure!(
                         !self.tab().simple && cell.is_some(),
-                        "単純区切り・欠損列の編集は記録できません"
+                        tr!(
+                            "単純区切り・欠損列の編集は記録できません",
+                            "Cannot record edits in simple mode or missing columns",
+                            "无法录制简单分隔模式或缺失列的编辑",
+                            "단순 구분 모드나 누락된 열의 편집은 기록할 수 없습니다"
+                        )
                     );
                 }
                 let suffix = if cell.is_some() {
                     ""
                 } else {
-                    "（適用時に列を追加）"
+                    tr!(
+                        "（適用時に列を追加）",
+                        " (adds a column on apply)",
+                        "（应用时添加列）",
+                        " (적용 시 열 추가)"
+                    )
                 };
                 (
-                    format!("{} 行 {} 列{suffix}", row + rows.count + 1, col + 1),
+                    trf!(
+                        "{} 行 {} 列{suffix}",
+                        "Row {}, column {}{suffix}",
+                        "第 {} 行第 {} 列{suffix}",
+                        "{}행 {}열{suffix}",
+                        row + rows.count + 1,
+                        col + 1
+                    ),
                     cell.map(|cell| cell.value).unwrap_or_default(),
                 )
             }
@@ -764,7 +887,12 @@ impl Editor {
                 tree::label(n, self.tab().mode),
                 source
                     .get(n.range.clone())
-                    .context("位置が変わりました")?
+                    .context(tr!(
+                        "位置が変わりました",
+                        "The position changed",
+                        "位置已更改",
+                        "위치가 변경되었습니다"
+                    ))?
                     .to_owned(),
             ),
         };
@@ -787,7 +915,12 @@ impl Editor {
     }
 
     fn apply_field(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let draft = self.draft.as_ref().context("編集対象がありません")?;
+        let draft = self.draft.as_ref().context(tr!(
+            "編集対象がありません",
+            "Nothing to edit",
+            "没有可编辑的内容",
+            "편집할 대상이 없습니다"
+        ))?;
         let source = self.tab().visible_text();
         let text = self.input.read(cx).text();
         let patch = match &draft.target {
@@ -796,11 +929,21 @@ impl Editor {
                 self.tab().cell_patch(&source, rows, *row, *col, text)?
             }
             Target::Token(n, kind) => {
-                let dialect = self.tab().mode.dialect().context("JSON 表示のみ")?;
+                let dialect = self.tab().mode.dialect().context(tr!(
+                    "JSON 表示に切り替えてください",
+                    "Switch to JSON view",
+                    "请切换到 JSON 视图",
+                    "JSON 보기로 전환하세요"
+                ))?;
                 if *kind != n.kind {
                     ensure!(
                         json::nodes(text)?[0].kind == *kind,
-                        "変更先の型と入力した値が異なります"
+                        tr!(
+                            "変更先の型と入力した値が異なります",
+                            "The value does not match the target type",
+                            "输入值与目标类型不匹配",
+                            "입력한 값이 대상 유형과 다릅니다"
+                        )
                     );
                 }
                 json::replace_value(&source, n, text, dialect, *kind != n.kind)?
@@ -835,7 +978,12 @@ impl Editor {
                     .table(&source)
                     .cells(row, column..column + 1)
                     .and_then(|mut cells| cells.pop())
-                    .context("セルがありません")?
+                    .context(tr!(
+                        "セルがありません",
+                        "No cell",
+                        "无单元格",
+                        "셀이 없습니다"
+                    ))?
                     .range;
                 Some(nisaba::macros::Step::SelectCell {
                     delimiter,
@@ -914,7 +1062,15 @@ impl Editor {
             return self.file_action(action, cx);
         }
         if let Command::JsonType(kind) = cmd {
-            ensure!(!self.input.read(cx).composing(), "変換を確定してください");
+            ensure!(
+                !self.input.read(cx).composing(),
+                tr!(
+                    "変換を確定してください",
+                    "Finish composing text first",
+                    "请先确认输入",
+                    "입력 중인 글자를 확정하세요"
+                )
+            );
             if let Some(Draft {
                 target: Target::Token(n, selected),
                 ..
@@ -932,7 +1088,12 @@ impl Editor {
         } else {
             ensure!(
                 !self.input.read(cx).composing(),
-                "日本語入力を確定してください"
+                tr!(
+                    "日本語入力を確定してください",
+                    "Finish composing text first",
+                    "请先确认输入",
+                    "입력 중인 글자를 확정하세요"
+                )
             );
         }
         self.remember_selection(cx);
@@ -941,11 +1102,21 @@ impl Editor {
         {
             ensure!(
                 !self.views.pending_macros(),
-                "別窓に未保存のマクロがあります"
+                tr!(
+                    "別窓に未保存のマクロがあります",
+                    "Another window has an unsaved macro",
+                    "其他窗口中有未保存的宏",
+                    "다른 창에 저장하지 않은 매크로가 있습니다"
+                )
             );
             ensure!(
                 !self.tabs.iter().any(|t| t.loading.saving),
-                "保存が完了してから終了してください"
+                tr!(
+                    "保存が完了してから終了してください",
+                    "Wait for saving to finish before quitting",
+                    "请在保存完成后退出",
+                    "저장 완료 후 종료하세요"
+                )
             );
             if let Err(e) = self.flush(true, matches!(cmd, Command::DiscardAndQuit), cx) {
                 self.confirm = confirmation;
@@ -958,8 +1129,24 @@ impl Editor {
         }
         self.notice.clear();
         if matches!(cmd, Command::Save | Command::SaveCopy | Command::SaveUtf8) {
-            ensure!(self.doc().complete(), "読み込みが終わるまで保存できません");
-            ensure!(!self.tab().loading.saving, "保存中です");
+            ensure!(
+                self.doc().complete(),
+                tr!(
+                    "読み込みが終わるまで保存できません",
+                    "Wait for loading to finish before saving",
+                    "请在加载完成后保存",
+                    "불러온 후 저장할 수 있습니다"
+                )
+            );
+            ensure!(
+                !self.tab().loading.saving,
+                tr!(
+                    "保存中です",
+                    "Saving in progress",
+                    "正在保存",
+                    "저장 중입니다"
+                )
+            );
         }
         if self.tab().file.is_streamed()
             && matches!(
@@ -972,7 +1159,12 @@ impl Editor {
                     )
             )
         {
-            anyhow::bail!("大容量ファイルは原文・CSV・TSV に対応しています");
+            anyhow::bail!(tr!(
+                "大容量ファイルは原文・CSV・TSV に対応しています",
+                "Large files support Source, CSV and TSV views",
+                "大文件支持源文本、CSV 和 TSV 视图",
+                "대용량 파일은 원문, CSV, TSV 보기를 지원합니다"
+            ));
         }
         match cmd {
             Command::Seere(action) => return self.seere_action(action, cx),
@@ -1023,11 +1215,12 @@ impl Editor {
                 return Ok(());
             }
             Command::Retry(charset) => {
-                let path = self
-                    .retry
-                    .front()
-                    .cloned()
-                    .context("ファイルを選択してください")?;
+                let path = self.retry.front().cloned().context(tr!(
+                    "ファイルを選択してください",
+                    "Select a file",
+                    "请选择文件",
+                    "파일을 선택하세요"
+                ))?;
                 return self.open(
                     path,
                     Some(Codec {
@@ -1046,7 +1239,7 @@ impl Editor {
                 }
                 self.tab_mut().file.save()?;
                 self.after_save(cx);
-                self.notice = "保存しました".into();
+                self.notice = tr!("保存しました", "Saved", "已保存", "저장했습니다").into();
                 return Ok(());
             }
             Command::SaveCopy | Command::Save | Command::SaveUtf8 => {
@@ -1061,7 +1254,12 @@ impl Editor {
             Command::Simple | Command::TableHeader | Command::TableLayout(_) => {
                 ensure!(
                     matches!(self.tab().mode, Mode::Csv | Mode::Tsv),
-                    "CSV または TSV を表示してください"
+                    tr!(
+                        "CSV または TSV を表示してください",
+                        "Switch to CSV or TSV view",
+                        "请切换到 CSV 或 TSV 视图",
+                        "CSV 또는 TSV 보기를 선택하세요"
+                    )
                 );
                 if let Command::TableLayout(layout) = cmd {
                     self.tab_mut().table_layout = layout;
@@ -1101,7 +1299,12 @@ impl Editor {
                 let source = self.tab().visible_text();
                 let formatted = json::format_document(
                     &source,
-                    self.tab().mode.dialect().context("JSON 表示のみ")?,
+                    self.tab().mode.dialect().context(tr!(
+                        "JSON 表示に切り替えてください",
+                        "Switch to JSON view",
+                        "请切换到 JSON 视图",
+                        "JSON 보기로 전환하세요"
+                    ))?,
                     pretty,
                     self.input.read(cx).settings().options.indent,
                 )?;
@@ -1130,30 +1333,103 @@ impl Editor {
     fn ready_to_close(&self, cx: &Context<Self>) -> Result<()> {
         ensure!(
             self.views.editing.is_none(),
-            "別窓の編集を適用またはキャンセルしてください"
+            tr!(
+                "別窓の編集を適用またはキャンセルしてください",
+                "Apply or cancel the edit in the other window",
+                "请在其他窗口中应用或取消编辑",
+                "다른 창에서 편집을 적용하거나 취소하세요"
+            )
         );
         ensure!(
             !self.views.composing(cx),
-            "分割・別窓の変換を確定してください"
+            tr!(
+                "分割・別窓の変換を確定してください",
+                "Finish composing in the split view or other window",
+                "请先确认分屏或其他窗口中的输入",
+                "분할 보기나 다른 창에서 입력을 확정하세요"
+            )
         );
-        ensure!(!self.macros.playing(), "マクロの再生を停止してください");
+        ensure!(
+            !self.macros.playing(),
+            tr!(
+                "マクロの再生を停止してください",
+                "Stop macro playback first",
+                "请先停止播放宏",
+                "매크로 재생을 중지하세요"
+            )
+        );
         ensure!(
             !self.macros.composing(cx),
-            "マクロ欄の入力を確定してください"
+            tr!(
+                "マクロ欄の入力を確定してください",
+                "Finish typing in the macro field",
+                "请确认宏输入框中的输入",
+                "매크로 입력란에서 입력을 확정하세요"
+            )
         );
-        ensure!(self.keyboard.page.is_none(), "コマンド画面を閉じてください");
-        ensure!(self.panel.is_none(), "ダイアログを閉じてください");
-        ensure!(self.file_menu.is_none(), "ファイル操作を完了してください");
+        ensure!(
+            self.keyboard.page.is_none(),
+            tr!(
+                "コマンド画面を閉じてください",
+                "Close the command panel",
+                "请关闭命令面板",
+                "명령 패널을 닫으세요"
+            )
+        );
+        ensure!(
+            self.panel.is_none(),
+            tr!(
+                "ダイアログを閉じてください",
+                "Close the dialog",
+                "请关闭对话框",
+                "대화 상자를 닫으세요"
+            )
+        );
+        ensure!(
+            self.file_menu.is_none(),
+            tr!(
+                "ファイル操作を完了してください",
+                "Finish the file operation",
+                "请完成文件操作",
+                "파일 작업을 완료하세요"
+            )
+        );
         ensure!(
             !self.input.read(cx).composing(),
-            "日本語入力を確定してください"
+            tr!(
+                "日本語入力を確定してください",
+                "Finish composing text first",
+                "请先确认输入",
+                "입력 중인 글자를 확정하세요"
+            )
         );
         ensure!(
             !self.filter.read(cx).composing(),
-            "絞り込みの入力を確定してください"
+            tr!(
+                "絞り込みの入力を確定してください",
+                "Finish typing in the filter",
+                "请确认筛选输入",
+                "필터 입력을 확정하세요"
+            )
         );
-        ensure!(!self.find.composing(cx), "検索欄の入力を確定してください");
-        ensure!(self.draft.is_none(), "値を適用またはキャンセルしてください");
+        ensure!(
+            !self.find.composing(cx),
+            tr!(
+                "検索欄の入力を確定してください",
+                "Finish typing in the search field",
+                "请确认搜索框中的输入",
+                "검색 입력을 확정하세요"
+            )
+        );
+        ensure!(
+            self.draft.is_none(),
+            tr!(
+                "値を適用またはキャンセルしてください",
+                "Apply or cancel the value",
+                "请应用或取消该值",
+                "값을 적용하거나 취소하세요"
+            )
+        );
         Ok(())
     }
 
@@ -1162,24 +1438,51 @@ impl Editor {
             && !self.preferences.reset_position
             && let Err(error) = self.normal.remember(win, cx)
         {
-            self.notice = format!("主画面の位置を記録できませんでした（{error}）");
+            self.notice = trf!(
+                "主画面の位置を記録できませんでした（{error}）",
+                "Could not save the main window position ({error})",
+                "无法保存主窗口位置（{error}）",
+                "기본 창 위치를 저장할 수 없습니다 ({error})"
+            );
         }
     }
 
     fn request_quit(&mut self, win: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.views.pending_macros() {
-            self.notice = "別窓でマクロの記録を停止し、保存または破棄してください".into();
+            self.notice = tr!(
+                "別窓でマクロの記録を停止し、保存または破棄してください",
+                "Stop recording in the other window and save or discard the macro",
+                "请在其他窗口中停止录制并保存或放弃宏",
+                "다른 창에서 기록을 중지한 후 매크로를 저장하거나 버리세요"
+            )
+            .into();
         } else if self.macros.recording || !self.macros.pending.is_empty() {
             self.macros.visible = true;
             self.macros.status = if self.macros.recording {
-                "終了する前に記録を停止してください"
+                tr!(
+                    "終了する前に記録を停止してください",
+                    "Stop recording before quitting",
+                    "请在退出前停止录制",
+                    "종료하기 전에 기록을 중지하세요"
+                )
             } else {
-                "記録を保存または破棄してから終了してください"
+                tr!(
+                    "記録を保存または破棄してから終了してください",
+                    "Save or discard the recording before quitting",
+                    "退出前请保存或放弃录制内容",
+                    "종료하기 전에 기록을 저장하거나 버리세요"
+                )
             }
             .into();
             self.notice = self.macros.status.clone();
         } else if self.tabs.iter().any(|t| t.loading.saving) {
-            self.notice = "保存が完了してから終了してください".into();
+            self.notice = tr!(
+                "保存が完了してから終了してください",
+                "Wait for saving to finish before quitting",
+                "请在保存完成后退出",
+                "저장 완료 후 종료하세요"
+            )
+            .into();
         } else if let Err(e) = self.ready_to_close(cx) {
             self.notice = e.to_string();
         } else if self.tabs.iter().any(|t| t.file.document().dirty()) {
@@ -1243,12 +1546,24 @@ impl Editor {
                 return;
             }
             if self.tree.focus.is_focused(win) && key != "c" {
-                self.notice = "Enter で値を編集するか、Esc で原文へ戻ってください".into();
+                self.notice = tr!(
+                    "Enter で値を編集するか、Esc で原文へ戻ってください",
+                    "Press Enter to edit or Esc to return to the source",
+                    "按 Enter 编辑值，按 Esc 返回源文本",
+                    "Enter로 값을 편집하거나 Esc로 원문으로 돌아가세요"
+                )
+                .into();
                 cx.notify();
                 return;
             }
             if self.grid.focus.is_focused(win) && matches!(key, "x" | "v") {
-                self.notice = "Enter でセルを開いてから切り取り・貼り付けを行ってください".into();
+                self.notice = tr!(
+                    "Enter でセルを開いてから切り取り・貼り付けを行ってください",
+                    "Press Enter to open the cell before cutting or pasting",
+                    "剪切或粘贴前请按 Enter 打开单元格",
+                    "잘라내거나 붙여넣기 전에 Enter로 셀을 여세요"
+                )
+                .into();
                 cx.notify();
                 return;
             }
@@ -1294,7 +1609,13 @@ impl Editor {
                     | Command::Workspace(workspace::Action::Toolbar | workspace::Action::Sidebar)
             )
         {
-            self.macros.status = "この操作の前に記録を停止してください".into();
+            self.macros.status = tr!(
+                "この操作の前に記録を停止してください",
+                "Stop recording before this action",
+                "操作前请停止录制",
+                "이 작업 전에 기록을 중지하세요"
+            )
+            .into();
             cx.notify();
             return;
         }
@@ -1379,7 +1700,12 @@ impl Editor {
 }
 
 fn window_error(error: &anyhow::Error) {
-    let message = format!("nisaba を開始できませんでした。\n\n{error:#}");
+    let message = trf!(
+        "nisaba を開始できませんでした。\n\n{error:#}",
+        "Could not start nisaba.\n\n{error:#}",
+        "无法启动 nisaba。\n\n{error:#}",
+        "nisaba를 시작할 수 없습니다.\n\n{error:#}"
+    );
     eprintln!("{message}");
     #[cfg(windows)]
     {
@@ -1399,6 +1725,7 @@ fn window_error(error: &anyhow::Error) {
 }
 
 fn main() {
+    language::apply(nisaba::i18n::Preference::System);
     let paths = std::env::args_os()
         .skip(1)
         .filter(|s| !s.is_empty())
@@ -1424,9 +1751,10 @@ fn main() {
         placement::install(cx);
         let mut settings = settings::Settings::default();
         let error = settings.load(placement::directory()).err();
+        language::apply(settings.options.language);
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some("nisaba  ·  プレビュー版".into()),
+                title: Some(language::title().into()),
                 ..Default::default()
             }),
             ..placement::options(cx, settings.options.window)
@@ -1480,7 +1808,12 @@ fn main() {
                 })
                 .detach();
                 if let Err(e) = editor.resume(cx) {
-                    editor.recovery.warning = format!("自動復元を利用できません ({e})");
+                    editor.recovery.warning = trf!(
+                        "自動復元を利用できません ({e})",
+                        "Automatic recovery unavailable ({e})",
+                        "无法自动恢复（{e}）",
+                        "자동 복구를 사용할 수 없습니다 ({e})"
+                    );
                 }
                 editor.refresh_folders(cx);
                 let restore_focus = paths.is_empty();
@@ -1494,7 +1827,13 @@ fn main() {
                 inbox.listen(&mut editor, win, cx);
                 editor.listen_seere(win, cx);
                 if let Some(error) = error {
-                    editor.notice = format!("設定　{error}　{}", editor.notice);
+                    editor.notice = trf!(
+                        "設定　{error}　{}",
+                        "Settings · {error} · {}",
+                        "设置　{error}　{}",
+                        "설정 · {error} · {}",
+                        editor.notice
+                    );
                 }
                 editor.input.update(cx, |input, cx| input.focus(win, cx));
                 editor.restore_views(restore_focus, win, cx);

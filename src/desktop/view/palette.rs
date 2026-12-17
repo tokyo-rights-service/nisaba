@@ -4,7 +4,7 @@ use keyboard::{Action as K, Page};
 fn keys(map: &keymap::Map, id: &str) -> String {
     let keys = &map[id];
     if keys.is_empty() {
-        "未割当".into()
+        tr!("未割当", "Unassigned", "未分配", "미지정").into()
     } else {
         commands::label(keys)
     }
@@ -31,15 +31,41 @@ impl Editor {
     pub(super) fn palette(&self, page: Page, win: &Window, cx: &Context<Self>) -> impl IntoElement {
         let k = &self.keyboard;
         let tool = |text, action, on| button(cx, text, Command::Keyboard(action), on);
+        let confirmation = k.pending.as_ref().map(|p| p.labels(k));
         let title = match page {
             Page::Preferences => unreachable!(),
-            Page::Palette => "コマンドパレット",
-            Page::Settings => "キーボード設定",
-            Page::Line => "指定行へ移動",
-            Page::Transfer(true) => "キー割当をインポート",
-            Page::Transfer(false) => "キー割当をエクスポート",
-            Page::Capture => "新しいキーを押してください",
-            Page::Confirm => &k.pending.as_ref().unwrap().title,
+            Page::Palette => tr!(
+                "コマンドパレット",
+                "Command palette",
+                "命令面板",
+                "명령 팔레트"
+            ),
+            Page::Settings => tr!(
+                "キーボード設定",
+                "Keyboard settings",
+                "键盘设置",
+                "키보드 설정"
+            ),
+            Page::Line => tr!("指定行へ移動", "Go to line", "转到行", "줄로 이동"),
+            Page::Transfer(true) => tr!(
+                "キー割当をインポート",
+                "Import shortcuts",
+                "导入快捷键",
+                "단축키 가져오기"
+            ),
+            Page::Transfer(false) => tr!(
+                "キー割当をエクスポート",
+                "Export shortcuts",
+                "导出快捷键",
+                "단축키 내보내기"
+            ),
+            Page::Capture => tr!(
+                "新しいキーを押してください",
+                "Press a new shortcut",
+                "请按下新的快捷键",
+                "새 단축키를 누르세요"
+            ),
+            Page::Confirm => confirmation.as_ref().unwrap().0,
         };
         let mut header = row()
             .child(
@@ -51,24 +77,45 @@ impl Editor {
             )
             .child(div().flex_1());
         match page {
-            Page::Palette => header = header.child(tool("キーボード設定", K::Settings, false)),
+            Page::Palette => {
+                header = header.child(tool(
+                    tr!(
+                        "キーボード設定",
+                        "Keyboard settings",
+                        "键盘设置",
+                        "키보드 설정"
+                    ),
+                    K::Settings,
+                    false,
+                ))
+            }
             Page::Settings => {
                 header = header
-                    .child(tool("パレット", K::Palette, false))
-                    .child(tool("再読込", K::Reload, false))
+                    .child(tool(
+                        tr!("パレット", "Palette", "命令面板", "팔레트"),
+                        K::Palette,
+                        false,
+                    ))
+                    .child(tool(
+                        tr!("再読込", "Reload", "重新加载", "다시 불러오기"),
+                        K::Reload,
+                        false,
+                    ))
             }
             _ => (),
         }
         let mut card = div()
-            .w(px(660.))
-            .max_w_full()
             .flex()
             .flex_col()
             .gap_3()
             .rounded_lg()
             .p_4()
             .bg(rgb(PAPER))
-            .child(header.flex_wrap().child(tool("閉じる", K::Close, false)));
+            .child(header.flex_wrap().child(tool(
+                tr!("閉じる", "Close", "关闭", "닫기"),
+                K::Close,
+                false,
+            )));
         let mut footer = row().flex_wrap().justify_end();
         match page {
             Page::Preferences => unreachable!(),
@@ -79,9 +126,9 @@ impl Editor {
                     .clamp(px(72.), px(288.));
                 card = card.child(
                     row()
-                        .child(hint("絞り込み"))
+                        .child(hint(tr!("絞り込み", "Filter", "筛选", "필터")))
                         .child(field(&k.query))
-                        .child(hint(format!("{n} 件"))),
+                        .child(hint(trf!("{n} 件", "Matches {n}", "{n} 项", "{n}개"))),
                 );
                 if n == 0 {
                     card = card.child(
@@ -90,7 +137,12 @@ impl Editor {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child("該当する機能がありません"),
+                            .child(tr!(
+                                "該当する機能がありません",
+                                "No matching commands",
+                                "没有匹配的命令",
+                                "일치하는 명령이 없습니다"
+                            )),
                     );
                 } else {
                     card = card.child(
@@ -127,7 +179,12 @@ impl Editor {
                                                 )
                                                 .when_some(reason, |d, r| d.child(hint(r)))
                                                 .when(settings && changed, |d| {
-                                                    d.child(hint("変更済み"))
+                                                    d.child(hint(tr!(
+                                                        "変更済み",
+                                                        "Modified",
+                                                        "已更改",
+                                                        "변경됨"
+                                                    )))
                                                 })
                                                 .child(
                                                     div()
@@ -166,30 +223,63 @@ impl Editor {
                             .child(div().flex_auto().child(k.selected_item().map_or_else(
                                 String::new,
                                 |item| {
-                                    format!(
+                                    trf!(
                                         "既定　{}",
+                                        "Default  {}",
+                                        "默认　{}",
+                                        "기본값  {}",
                                         if item.defaults.is_empty() {
-                                            "未割当".into()
+                                            tr!("未割当", "Unassigned", "未分配", "미지정").into()
                                         } else {
                                             commands::label(&item.defaults)
                                         }
                                     )
                                 },
                             )))
-                            .child(tool("解除", K::Unbind, false))
-                            .child(tool("既定に戻す", K::Reset, false))
-                            .child(tool("変更", K::Accept, true)),
+                            .child(tool(
+                                tr!("解除", "Unbind", "取消分配", "해제"),
+                                K::Unbind,
+                                false,
+                            ))
+                            .child(tool(
+                                tr!("既定に戻す", "Restore default", "恢复默认值", "기본값 복원"),
+                                K::Reset,
+                                false,
+                            ))
+                            .child(tool(tr!("変更", "Change", "更改", "변경"), K::Accept, true)),
                     );
                     footer = footer
-                        .child(tool("インポート", K::Transfer(true), false))
-                        .child(tool("エクスポート", K::Transfer(false), false))
+                        .child(tool(
+                            tr!("インポート", "Import", "导入", "가져오기"),
+                            K::Transfer(true),
+                            false,
+                        ))
+                        .child(tool(
+                            tr!("エクスポート", "Export", "导出", "내보내기"),
+                            K::Transfer(false),
+                            false,
+                        ))
                         .child(div().flex_1())
-                        .child(tool("すべて初期化", K::ResetAll, false));
+                        .child(tool(
+                            tr!("すべて初期化", "Reset all", "全部重置", "모두 초기화"),
+                            K::ResetAll,
+                            false,
+                        ));
                 } else {
                     footer = footer
-                        .child(hint("機能名・マクロ名・キーで検索"))
+                        .child(hint(tr!(
+                            "機能名・マクロ名・ID・キーで検索",
+                            "Find by name, ID or shortcut",
+                            "按命令名、宏名称、ID 或按键搜索",
+                            "이름, ID, 단축키로 검색"
+                        )))
                         .child(div().flex_1())
-                        .child(hint("↑ ↓  選択　Enter  実行　Esc  閉じる"));
+                        .child(hint(tr!(
+                            "↑ ↓  選択　Enter  実行　Esc  閉じる",
+                            "↑ ↓  Select  Enter  Run  Esc  Close",
+                            "↑ ↓  选择　Enter  执行　Esc  关闭",
+                            "↑ ↓  선택  Enter  실행  Esc  닫기"
+                        )));
                 }
             }
             Page::Capture => {
@@ -206,55 +296,92 @@ impl Editor {
                     ));
                 }
                 card = card.child(hint(if cfg!(target_os = "macos") {
-                    "Command と英字・数字・方向キーなどの組み合わせ、またはファンクションキー"
+                    tr!(
+                        "Command と英字・数字・方向キーなどの組み合わせ、またはファンクションキー",
+                        "Use Command with a letter, number or arrow key, or use a function key.",
+                        "使用 Command 加字母、数字或方向键等组合键，或使用功能键。",
+                        "Command와 문자, 숫자, 방향키 등을 조합하거나 기능 키를 사용하세요."
+                    )
                 } else {
-                    "Ctrl と英字・数字・方向キーなどの組み合わせ、またはファンクションキー"
+                    tr!(
+                        "Ctrl と英字・数字・方向キーなどの組み合わせ、またはファンクションキー",
+                        "Use Ctrl with a letter, number or arrow key, or use a function key.",
+                        "使用 Ctrl 加字母、数字或方向键等组合键，或使用功能键。",
+                        "Ctrl과 문자, 숫자, 방향키 등을 조합하거나 기능 키를 사용하세요."
+                    )
                 }));
                 footer = footer
-                    .child(tool("解除", K::Unbind, false))
-                    .child(tool("既定に戻す", K::Reset, false))
+                    .child(tool(
+                        tr!("解除", "Unbind", "取消分配", "해제"),
+                        K::Unbind,
+                        false,
+                    ))
+                    .child(tool(
+                        tr!("既定に戻す", "Restore default", "恢复默认值", "기본값 복원"),
+                        K::Reset,
+                        false,
+                    ))
                     .child(div().flex_1())
-                    .child(tool("キャンセル", K::Back, false));
+                    .child(tool(
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        K::Back,
+                        false,
+                    ));
             }
             Page::Line => {
-                card = card.child(row().child("行番号").child(field(&k.value)));
-                footer = footer.child(tool("キャンセル", K::Back, false)).child(tool(
-                    "移動",
-                    K::Accept,
-                    true,
-                ));
+                card = card.child(
+                    row()
+                        .child(tr!("行番号", "Line number", "行号", "줄 번호"))
+                        .child(field(&k.value)),
+                );
+                footer = footer
+                    .child(tool(
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        K::Back,
+                        false,
+                    ))
+                    .child(tool(tr!("移動", "Go", "转到", "이동"), K::Accept, true));
             }
             Page::Transfer(import) => {
                 card = card
                     .child(hint(if import {
-                        "JSON ファイルを指定してください。次の画面で変更内容を確認できます。"
+                        tr!("JSON ファイルを指定してください。次の画面で変更内容を確認できます。", "Choose a JSON file. Review changes on the next screen.", "请选择 JSON 文件。下一步可查看更改。", "JSON 파일을 선택하세요. 다음 화면에서 변경 사항을 확인할 수 있습니다.")
                     } else {
-                        "新しい JSON ファイルを指定してください。マクロ名や本文は含まれません。"
+                        tr!("新しい JSON ファイルを指定してください。マクロ名や本文は含まれません。", "Choose a new JSON file. Macro names and contents are excluded.", "请选择新的 JSON 文件。不会包含宏名称和内容。", "새 JSON 파일을 지정하세요. 매크로 이름과 내용은 포함되지 않습니다.")
                     }))
                     .child(
                         row()
                             .child(field(&k.value))
-                            .child(tool("参照", K::Browse, false)),
+                            .child(tool(tr!("参照", "Browse", "浏览", "찾아보기"), K::Browse, false)),
                     );
-                footer = footer.child(tool("キャンセル", K::Back, false)).child(tool(
-                    if import {
-                        "変更を確認"
-                    } else {
-                        "書き出す"
-                    },
-                    K::Accept,
-                    true,
-                ));
+                footer = footer
+                    .child(tool(
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        K::Back,
+                        false,
+                    ))
+                    .child(tool(
+                        if import {
+                            tr!("変更を確認", "Review changes", "查看更改", "변경 사항 확인")
+                        } else {
+                            tr!("書き出す", "Export", "导出", "내보내기")
+                        },
+                        K::Accept,
+                        true,
+                    ));
             }
             Page::Confirm => {
                 let p = k.pending.as_ref().unwrap();
+                let (_, detail, accept) = confirmation.unwrap();
                 card = card
-                    .child(scrollbar::strip(
-                        "key-detail",
-                        div().child(p.detail.clone()),
-                        30.,
-                    ))
-                    .child(hint(format!("変更予定　{} 件", p.changes.len())));
+                    .child(scrollbar::strip("key-detail", div().child(detail), 30.))
+                    .child(hint(trf!(
+                        "変更予定　{} 件",
+                        "Pending changes  {}",
+                        "待更改　{} 项",
+                        "변경 예정  {}개",
+                        p.changes.len()
+                    )));
                 if !p.changes.is_empty() {
                     card = card.child(
                         aux_list::rows(
@@ -295,9 +422,13 @@ impl Editor {
                     );
                 }
                 footer = footer
-                    .child(tool("キャンセル", K::Back, false))
+                    .child(tool(
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        K::Back,
+                        false,
+                    ))
                     .when(!p.changes.is_empty(), |d| {
-                        d.child(tool(p.accept, K::Accept, true))
+                        d.child(tool(accept, K::Accept, true))
                     });
             }
         }
@@ -317,15 +448,6 @@ impl Editor {
             .items_center()
             .justify_center()
             .p_2()
-            .child(
-                div()
-                    .id("palette-scroll")
-                    .max_w_full()
-                    .max_h_full()
-                    .overflow_y_scroll()
-                    .rounded_lg()
-                    .shadow_lg()
-                    .child(card.child(footer)),
-            )
+            .child(scroll_card("palette-scroll", 660., card.child(footer)))
     }
 }

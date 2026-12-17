@@ -8,19 +8,19 @@ When you open a `.txt` file or a file without an extension, nisaba checks for CS
 
 The check uses up to 32 complete, nonblank records from the first 64 KiB of decoded text. It respects quoted fields and embedded line breaks. Single records, ambiguous separators and irregular data may open as plain text.
 
-Use **表示 → 文書形式** (View → Document format) to switch at any time. The command palette also accepts `view.text`, `view.csv` and `view.tsv`. Restored tabs keep their saved format. To run detection again, close the document in all windows and reopen it.
+Use **View → Document format** to switch at any time. The command palette also accepts `view.text`, `view.csv` and `view.tsv`. Restored tabs keep their saved format. To run detection again, close the document in all windows and reopen it.
 
 ## Choose a view
 
 | Label | Use it to |
 | --- | --- |
-| 原文 | Edit the original text directly |
-| 分割 | Check a cell against its exact source, including quotes and separators |
-| 表 | Use the whole tab for the table |
+| Source | Edit the original text directly |
+| Split | Check a cell against its exact source, including quotes and separators |
+| Table | Use the whole tab for the table |
 
-The switch at the right of the toolbar changes the view within this tab. The split icon on the tab strip opens a [second source pane](Files-and-windows.md#compare-and-edit-documents). Each view uses the same text and undo history. In **分割**, drag the divider to give the table or source more room.
+The switch at the right of the toolbar changes the view within this tab. The split icon on the tab strip opens a [second source pane](Files-and-windows.md#compare-and-edit-documents). Each view uses the same text and undo history. In **Split**, drag the divider to give the table or source more room.
 
-In **分割** and **表**, a horizontal scrollbar appears below the table when the columns exceed the available width. Drag the thumb or click the track to move through columns without changing the selected cell. The headings move with the cells and the row numbers stay in place. The bar follows the table’s width as you resize the window. The source pane and the cell editor each have a [horizontal scrollbar](Files-and-windows.md#horizontal-scrolling) for long lines.
+In **Split** and **Table**, a horizontal scrollbar appears below the table when the columns exceed the available width. Drag the thumb or click the track to move through columns without changing the selected cell. The headings move with the cells and the row numbers stay in place. The bar follows the table’s width as you resize the window. The source pane and the cell editor each have a [horizontal scrollbar](Files-and-windows.md#horizontal-scrolling) for long lines.
 
 ## Change a value
 
@@ -29,8 +29,8 @@ Click a cell to select its source text, including quotes. Use the arrow keys to 
 ## Handle missing columns and irregular rows
 
 - A slash on a shaded background marks a missing field. Applying an edit adds the required delimiters. Blank fields already present in the file stay blank.
-- Under 編集 (Edit), 表の見出しを切替 uses the first row for column names and keeps it editable. 単純区切りを切替 treats quotes as literal characters and each physical line as a record. It rejects new values containing delimiters or line breaks. Both switches are per tab and leave the source unchanged.
-- Column searches follow the current quote setting. Turn off 単純区切り before using a compatible seere build or recording table steps. During macro recording a single click opens the cell editor.
+- Under **Edit**, **Toggle table header** uses the first row for column names and keeps it editable. **Toggle simple delimiters** treats quotes as literal characters and each physical line as a record. It rejects new values containing delimiters or line breaks. Both switches are per tab and leave the source unchanged.
+- Column searches follow the current quote setting. Turn off **Simple delimiters** before using a compatible seere build or recording table steps. During macro recording a single click opens the cell editor.
 
 An unclosed quote can hide later rows from the table. Inspect the source around the reported line. Only switch to simple delimiters if quotes are part of the data. For example, a CSV field containing `"Bread, rye"` normally occupies one column. In simple mode, the comma starts a new column.
 

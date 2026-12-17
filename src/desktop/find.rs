@@ -227,7 +227,12 @@ impl Find {
             .ok()
             .filter(|&n| n > 0 && n < usize::MAX)
             .map(|n| n - 1)
-            .context("列番号は 1 以上で指定してください")
+            .context(tr!(
+                "列番号は 1 以上で指定してください",
+                "Enter a column number of 1 or more",
+                "请输入不小于 1 的列号",
+                "열 번호는 1 이상으로 지정하세요"
+            ))
     }
     pub fn selected(&self) -> Option<&Row> {
         self.current.and_then(|i| self.results.rows.get(i))
@@ -288,7 +293,15 @@ impl Editor {
         let f = &self.find;
         let source = if f.scope == Scope::Folder {
             let dir = f.directory.read(cx).text();
-            ensure!(!dir.trim().is_empty(), "フォルダを指定してください");
+            ensure!(
+                !dir.trim().is_empty(),
+                tr!(
+                    "フォルダを指定してください",
+                    "Choose a folder",
+                    "请指定文件夹",
+                    "폴더를 지정하세요"
+                )
+            );
             Source::Folder {
                 path: PathBuf::from(dir),
                 pattern: f.mask.read(cx).text().into(),
@@ -296,13 +309,20 @@ impl Editor {
             }
         } else {
             let selection = if f.scope == Scope::Selection {
-                let (version, range) = f
-                    .anchor
-                    .as_ref()
-                    .context("原文で通常の範囲を1つ選び、もう一度「選択内」を押してください")?;
+                let (version, range) = f.anchor.as_ref().context(tr!(
+                    "原文で通常の範囲を1つ選び、もう一度「選択内」を押してください",
+                    "Select one continuous range in the source and press Selection again",
+                    "请在源文本中选择一个连续范围，再次点击“选区”",
+                    "원문에서 연속된 범위 하나를 선택하고 ‘선택 영역’을 다시 누르세요"
+                ))?;
                 ensure!(
                     *version == self.doc().revision(),
-                    "対象が変わりました。範囲を選び直してください"
+                    tr!(
+                        "対象が変わりました。範囲を選び直してください",
+                        "Target changed. Select the range again.",
+                        "目标已更改。请重新选择范围。",
+                        "대상이 바뀌었습니다. 범위를 다시 선택하세요"
+                    )
                 );
                 Some(range.clone())
             } else {
@@ -311,11 +331,21 @@ impl Editor {
             let column = if f.scope == Scope::Column {
                 ensure!(
                     matches!(self.tab().mode, Mode::Csv | Mode::Tsv),
-                    "CSV または TSV 表示で列を選べます"
+                    tr!(
+                        "CSV または TSV 表示で列を選べます",
+                        "Choose a column in CSV or TSV view",
+                        "可在 CSV 或 TSV 视图中选择列",
+                        "CSV나 TSV 보기에서 열을 선택할 수 있습니다"
+                    )
                 );
                 ensure!(
                     self.doc().complete(),
-                    "指定列の検索は読み込み完了後に利用できます"
+                    tr!(
+                        "指定列の検索は読み込み完了後に利用できます",
+                        "Column search is available after loading",
+                        "加载完成后可搜索指定列",
+                        "불러오기가 끝나면 지정한 열에서 검색할 수 있습니다"
+                    )
                 );
                 Some(self.column_spec(cx)?)
             } else {
@@ -333,19 +363,7 @@ impl Editor {
                     // Local Replace can enqueue a scan before the owner has
                     // committed its new revision. Use the projected text then.
                     let data = if f.scope.local() { self.tab() } else { tab };
-                    Snapshot::capture(
-                        data,
-                        format!(
-                            "{} · {}{}",
-                            i + 1,
-                            tab.title(),
-                            if data.file.document().dirty() {
-                                " ●"
-                            } else {
-                                ""
-                            }
-                        ),
-                    )
+                    Snapshot::capture(data, i + 1, tab.title_data())
                 })
                 .collect();
             Source::Docs {
@@ -407,11 +425,23 @@ impl Editor {
             self.find.tab_set = self.tab_set(cx);
         }
         if self.find.pattern.read(cx).text().is_empty() {
-            self.find.status = "検索語を入力してください".into();
+            self.find.status = tr!(
+                "検索語を入力してください",
+                "Enter a search term",
+                "请输入搜索词",
+                "검색어를 입력하세요"
+            )
+            .into();
             return;
         }
         if !explicit && self.find.scope == Scope::Folder {
-            self.find.status = "「実行」で保存済みファイルを検索".into();
+            self.find.status = tr!(
+                "「実行」で保存済みファイルを検索",
+                "Press Run to search saved files",
+                "点击“执行”搜索已保存的文件",
+                "‘실행’을 눌러 저장된 파일 검색"
+            )
+            .into();
             return;
         }
         let job = match self.build_job(cx) {
@@ -486,10 +516,23 @@ impl Editor {
         let column = match self.find.scope {
             Scope::Document => None,
             Scope::Column => {
-                ensure!(!self.tab().simple, "単純区切りの列操作は記録できません");
+                ensure!(
+                    !self.tab().simple,
+                    tr!(
+                        "単純区切りの列操作は記録できません",
+                        "Cannot record column operations with simple delimiters",
+                        "无法录制简单分隔模式下的列操作",
+                        "단순 구분 모드에서는 열 작업을 기록할 수 없습니다"
+                    )
+                );
                 Some((self.tab().mode.delimiter(), self.find.col(cx)?))
             }
-            _ => anyhow::bail!("記録中は文書または指定列を選んでください"),
+            _ => anyhow::bail!(tr!(
+                "記録中は文書または指定列を選んでください",
+                "Select Document or Column while recording",
+                "录制时请选择“文档”或“指定列”",
+                "기록 중에는 ‘문서’ 또는 ‘열 지정’을 선택하세요"
+            )),
         };
         Ok(nisaba::macros::Search {
             pattern: self.find.pattern.read(cx).text().into(),
@@ -535,19 +578,23 @@ impl Editor {
                 self.capture_step(nisaba::macros::Step::Find { query, forward }, cx);
             }
         } else if !self.find.results.rows.is_empty() {
-            anyhow::bail!("検索方向に一致はありません");
+            anyhow::bail!(tr!(
+                "検索方向に一致はありません",
+                "No matches in this direction",
+                "此方向没有匹配项",
+                "이 방향에 일치하는 항목이 없습니다"
+            ));
         }
         Ok(())
     }
 
     fn goto_find(&mut self, i: usize, cx: &mut Context<Self>) -> Result<()> {
-        match self
-            .find
-            .results
-            .rows
-            .get(i)
-            .context("再検索してください")?
-        {
+        match self.find.results.rows.get(i).context(tr!(
+            "再検索してください",
+            "Search again",
+            "请重新搜索",
+            "다시 검색하세요"
+        ))? {
             Row::Document { version, hit, .. } => {
                 let range = hit.range.clone();
                 let version = *version;
@@ -581,12 +628,22 @@ impl Editor {
         let dirty = if let Some(tab) = open {
             ensure!(
                 tab.file.original_sha256() == entry.hash && tab.file.codec() == entry.codec,
-                "開いている原文と保存済みファイルが異なります。全タブで検索してください"
+                tr!(
+                    "開いている原文と保存済みファイルが異なります。全タブで検索してください",
+                    "The source differs from the saved file. Search All tabs.",
+                    "源文本与已保存的文件不同。请搜索所有标签页。",
+                    "원문과 저장된 파일이 다릅니다. 모든 탭에서 검색하세요"
+                )
             );
             let doc = tab.file.document();
             ensure!(
                 doc.buffer().len() <= 8 * 1024 * 1024,
-                "開いた文書が大きいため全タブで検索してください"
+                tr!(
+                    "開いた文書が大きいため全タブで検索してください",
+                    "This document is large. Search All tabs.",
+                    "文档较大。请搜索所有标签页。",
+                    "문서가 큽니다. 모든 탭에서 검색하세요"
+                )
             );
             doc.dirty().then(|| doc.buffer().clone())
         } else {
@@ -609,7 +666,7 @@ impl Editor {
                         let found = query.scan(&buffer.text(), None, LIMIT, &stop)?;
                         ensure!(
                             found.iter().any(|h| h.range == entry.range),
-                            "未保存の変更で一致位置が変わりました。全タブで検索してください"
+                            tr!("未保存の変更で一致位置が変わりました。全タブで検索してください", "Unsaved edits moved the match. Search All tabs.", "未保存的更改移动了匹配位置。请搜索所有标签页。", "저장하지 않은 변경으로 일치 항목의 위치가 바뀌었습니다. 모든 탭에서 검색하세요")
                         );
                     }
                     Ok::<_, anyhow::Error>(file)
@@ -630,7 +687,7 @@ impl Editor {
                             && s.tab().visible() == page
                             && cursor.head == now.head
                             && cursor.anchor == now.anchor,
-                        "移動を中止しました。結果を選び直してください"
+                        tr!("移動を中止しました。結果を選び直してください", "Navigation canceled. Select the result again.", "已取消跳转。请重新选择结果。", "이동을 취소했습니다. 결과를 다시 선택하세요")
                     );
                     s.find.navigating = true;
                     let target = s.find_grep_target(file, version, cx);
@@ -718,15 +775,41 @@ impl Editor {
     fn apply_find(&mut self, all: bool, cx: &mut Context<Self>) -> Result<()> {
         ensure!(
             self.find.replace && self.find.scope.local() && !self.find.busy(),
-            "検索結果を確認してください"
+            tr!(
+                "検索結果を確認してください",
+                "Check the search results",
+                "请检查搜索结果",
+                "검색 결과를 확인하세요"
+            )
         );
-        ensure!(self.doc().complete(), "読み込み完了後に置換してください");
+        ensure!(
+            self.doc().complete(),
+            tr!(
+                "読み込み完了後に置換してください",
+                "Wait for loading to finish before replacing",
+                "请在加载完成后再替换",
+                "불러오기가 끝나면 바꾸세요"
+            )
+        );
         let rows = &self.find.results.rows;
-        ensure!(!rows.is_empty(), "置換できる一致がありません");
+        ensure!(
+            !rows.is_empty(),
+            tr!(
+                "置換できる一致がありません",
+                "No matches can be replaced",
+                "没有可替换的匹配项",
+                "바꿀 수 있는 항목이 없습니다"
+            )
+        );
         if all {
             ensure!(
-                !self.find.results.partial,
-                "検索が未完了のため全置換できません"
+                !self.find.results.partial(),
+                tr!(
+                    "検索が未完了のため全置換できません",
+                    "Finish searching before replacing all",
+                    "搜索尚未完成，无法全部替换",
+                    "검색이 끝나지 않아 모두 바꿀 수 없습니다"
+                )
             );
             if !self.find.confirm {
                 self.find.confirm = true;
@@ -734,8 +817,22 @@ impl Editor {
             }
         } else if !self.current_match_selected(cx) {
             self.step_find(true, cx)?;
-            ensure!(self.find.current.is_some(), "置換する一致がありません");
-            self.find.status = "一致を選択しました。「1件置換」で確定".into();
+            ensure!(
+                self.find.current.is_some(),
+                tr!(
+                    "置換する一致がありません",
+                    "No match to replace",
+                    "没有要替换的匹配项",
+                    "바꿀 항목이 없습니다"
+                )
+            );
+            self.find.status = tr!(
+                "一致を選択しました。「1件置換」で確定",
+                "Match selected. Press Replace one to confirm.",
+                "已选中匹配项。点击“替换一处”确认。",
+                "일치 항목을 선택했습니다. ‘하나 바꾸기’를 눌러 확인하세요"
+            )
+            .into();
             return Ok(());
         }
         let index = self.find.current.unwrap_or(0);
@@ -749,11 +846,21 @@ impl Editor {
                     version: v, hit, ..
                 } = row
                 else {
-                    anyhow::bail!("文書内で置換してください")
+                    anyhow::bail!(tr!(
+                        "文書内で置換してください",
+                        "Replace within a document",
+                        "请在文档内替换",
+                        "문서 내에서 바꾸세요"
+                    ))
                 };
                 ensure!(
                     *v == version && !hit.ambiguous,
-                    "原文または一致範囲を確認してください"
+                    tr!(
+                        "原文または一致範囲を確認してください",
+                        "Check the source or matched range",
+                        "请检查源文本或匹配范围",
+                        "원문 또는 일치 범위를 확인하세요"
+                    )
                 );
                 Ok(hit.clone())
             })
@@ -769,10 +876,12 @@ impl Editor {
                 let added_quote = !self.tab().simple
                     && encoded.starts_with('"')
                     && self.doc().buffer().byte(span.start) != Some(b'"');
-                let value = hits[0]
-                    .replacement
-                    .as_deref()
-                    .context("置換内容が不明です")?;
+                let value = hits[0].replacement.as_deref().context(tr!(
+                    "置換内容が不明です",
+                    "Replacement text is unknown",
+                    "无法确定替换文本",
+                    "바꿀 내용을 확인할 수 없습니다"
+                ))?;
                 let prefix = if added_quote {
                     1 + self
                         .doc()
@@ -794,10 +903,25 @@ impl Editor {
             edits
         } else {
             hits.into_iter()
-                .map(|h| Ok((h.range, h.replacement.context("置換内容が不明です")?)))
+                .map(|h| {
+                    Ok((
+                        h.range,
+                        h.replacement.context(tr!(
+                            "置換内容が不明です",
+                            "Replacement text is unknown",
+                            "无法确定替换文本",
+                            "바꿀 내용을 확인할 수 없습니다"
+                        ))?,
+                    ))
+                })
                 .collect::<Result<Vec<_>>>()?
         };
-        let (first, value) = edits.first().context("置換対象がありません")?;
+        let (first, value) = edits.first().context(tr!(
+            "置換対象がありません",
+            "Nothing to replace",
+            "没有替换目标",
+            "바꿀 대상이 없습니다"
+        ))?;
         let after = column_after.unwrap_or(first.start + value.len());
         let old_len = self.doc().buffer().len();
         let step = if self.macros.recording {
@@ -828,7 +952,12 @@ impl Editor {
         self.sync(cx);
         self.schedule(cx);
         self.find.skip_boundary = zero.then_some(after);
-        self.notice = format!("{count} 件を置換しました");
+        self.notice = trf!(
+            "{count} 件を置換しました",
+            "Replaced {count} matches",
+            "已替换 {count} 处",
+            "{count}개를 바꿨습니다"
+        );
         Ok(())
     }
     fn pick_directory(&mut self, cx: &mut Context<Self>) {
@@ -850,11 +979,25 @@ impl Editor {
                             s.find.set(Field::Directory, name.into(), cx);
                             s.update_find(false, cx);
                         } else {
-                            s.find.status = "フォルダ名を表示できません".into();
+                            s.find.status = tr!(
+                                "フォルダ名を表示できません",
+                                "Cannot display the folder name",
+                                "无法显示文件夹名称",
+                                "폴더 이름을 표시할 수 없습니다"
+                            )
+                            .into();
                         }
                     }
                     Ok(Ok(_)) => {}
-                    _ => s.find.status = "フォルダを直接入力してください".into(),
+                    _ => {
+                        s.find.status = tr!(
+                            "フォルダを直接入力してください",
+                            "Enter the folder path directly",
+                            "请直接输入文件夹路径",
+                            "폴더 경로를 직접 입력하세요"
+                        )
+                        .into()
+                    }
                 }
                 cx.notify();
             });
@@ -889,11 +1032,21 @@ impl Editor {
                     Action::Open(Scope::Folder, ..)
                         | Action::Scope(Scope::Folder | Scope::Selection | Scope::Tabs)
                 ),
-                "記録中は文書または指定列を選んでください"
+                tr!(
+                    "記録中は文書または指定列を選んでください",
+                    "Select Document or Column while recording",
+                    "录制时请选择“文档”或“指定列”",
+                    "기록 중에는 ‘문서’ 또는 ‘열 지정’을 선택하세요"
+                )
             );
             ensure!(
                 !matches!(cmd, Action::Go(_)),
-                "記録中は前・次で移動してください"
+                tr!(
+                    "記録中は前・次で移動してください",
+                    "Use Prev or Next while recording",
+                    "录制时请使用“上一处”或“下一处”移动",
+                    "기록 중에는 ‘이전’과 ‘다음’으로 이동하세요"
+                )
             );
         }
         if !matches!(cmd, Action::Open(..)) && !self.find.visible {
@@ -1028,7 +1181,13 @@ impl Editor {
             Action::ChooseFolder => self.pick_directory(cx),
             Action::Stop => {
                 self.find.invalidate();
-                self.find.status = "検索を中止しました".into();
+                self.find.status = tr!(
+                    "検索を中止しました",
+                    "Search canceled",
+                    "已取消搜索",
+                    "검색을 취소했습니다"
+                )
+                .into();
             }
             Action::Results => {
                 self.find.expanded = !self.find.expanded;

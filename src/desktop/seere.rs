@@ -106,13 +106,31 @@ impl Tab {
     }
 
     fn source(&self, layout: Layout) -> Result<Source> {
-        let path = self.file.path().context("先にファイルを保存してください")?;
-        ensure!(supported(path), "原本は CSV・TSV・TXT に対応しています");
+        let path = self.file.path().context(tr!(
+            "先にファイルを保存してください",
+            "Save the file first",
+            "请先保存文件",
+            "먼저 파일을 저장하세요"
+        ))?;
+        ensure!(
+            supported(path),
+            tr!(
+                "原本は CSV・TSV・TXT に対応しています",
+                "Original files must be CSV, TSV or TXT",
+                "原文件仅支持 CSV、TSV、TXT",
+                "원본 파일은 CSV, TSV, TXT만 지원합니다"
+            )
+        );
         ensure!(
             self.file.document().complete()
                 && !self.file.document().dirty()
                 && !self.loading.saving,
-            "読み込みと保存を完了してください"
+            tr!(
+                "読み込みと保存を完了してください",
+                "Wait for loading and saving to finish",
+                "请等待加载和保存完成",
+                "불러오기와 저장이 완료될 때까지 기다리세요"
+            )
         );
         let codec = self.file.codec();
         Ok(Source {
@@ -140,19 +158,42 @@ impl Tab {
     ) -> Result<()> {
         ensure!(
             self.file.document().complete() && !self.loading.saving,
-            "読み込み・保存の完了後に再試行してください"
+            tr!(
+                "読み込み・保存の完了後に再試行してください",
+                "Try again after loading and saving finish",
+                "请在加载和保存完成后重试",
+                "불러오기와 저장이 완료된 후 다시 시도하세요"
+            )
         );
-        ensure!(!self.file.document().dirty(), "編集中のタブがあります");
+        ensure!(
+            !self.file.document().dirty(),
+            tr!(
+                "編集中のタブがあります",
+                "A tab has unsaved changes",
+                "有标签页包含未保存的更改",
+                "저장하지 않은 변경 사항이 있는 탭이 있습니다"
+            )
+        );
         ensure!(
             self.file.original_sha256() == other.file.original_sha256(),
-            "編集中の原本と版が異なります。タブを確認してください"
+            tr!(
+                "編集中の原本と版が異なります。タブを確認してください",
+                "The open file is a different version. Check the tab.",
+                "正在编辑的文件版本不同。请检查标签页。",
+                "편집 중인 원본의 버전이 다릅니다. 탭을 확인하세요."
+            )
         );
         ensure!(
             !simple
                 && self.file.codec() == other.file.codec()
                 && (!matches!(mode, Mode::Csv | Mode::Tsv) || mode == other.mode)
                 && header.is_none_or(|h| Some(h) == other.linked_header),
-            "開いているタブの文字コード・区切り・見出し設定が異なります"
+            tr!(
+                "開いているタブの文字コード・区切り・見出し設定が異なります",
+                "The open tab uses different encoding, delimiter or header settings",
+                "已打开标签页的编码、分隔符或表头设置不同",
+                "열려 있는 탭의 인코딩, 구분 기호 또는 머리글 설정이 다릅니다"
+            )
         );
         Ok(())
     }
@@ -177,7 +218,12 @@ fn original(
     }
     ensure!(
         f.limit() != 0 && hex(hash.finalize().into()) == source.sha256,
-        "原本が変更されました。現在の内容を渡すには一時コピーを選択してください"
+        tr!(
+            "原本が変更されました。現在の内容を渡すには一時コピーを選択してください",
+            "The original file changed. Choose a temporary copy to send the current contents.",
+            "原文件已更改。请选择临时副本以发送当前内容。",
+            "원본 파일이 변경되었습니다. 현재 내용을 보내려면 임시 사본을 선택하세요."
+        )
     );
     if let Some(pos) = Rows::locate(&buffer, source.delimiter as u8, target)
         && pos.line > source.header.unwrap_or_default() as u64
@@ -191,7 +237,12 @@ fn original(
 fn receive_original(src: &Source) -> Result<Tab> {
     ensure!(
         supported(&src.path) && src.path.is_absolute(),
-        "CSV・TSV・TXT の原本を指定してください"
+        tr!(
+            "CSV・TSV・TXT の原本を指定してください",
+            "Select a CSV, TSV or TXT original file",
+            "请选择 CSV、TSV 或 TXT 原文件",
+            "CSV, TSV 또는 TXT 원본 파일을 지정하세요"
+        )
     );
     folders::check_file(&src.path)?;
     session::check_destination(&src.path)?;
@@ -204,7 +255,12 @@ fn receive_original(src: &Source) -> Result<Tab> {
     ]
     .into_iter()
     .find(|c| c.name() == src.encoding)
-    .context("非対応の文字コードです")?;
+    .context(tr!(
+        "非対応の文字コードです",
+        "Unsupported encoding",
+        "不支持此编码",
+        "지원하지 않는 인코딩입니다"
+    ))?;
     let codec = Codec {
         charset,
         bom: src.bom,
@@ -212,7 +268,12 @@ fn receive_original(src: &Source) -> Result<Tab> {
     let file = if src.path.metadata()?.len() > COPY_LIMIT as u64 {
         ensure!(
             charset == Charset::Utf8,
-            "8 MiB を超える原本は UTF-8 のみ対応しています"
+            tr!(
+                "8 MiB を超える原本は UTF-8 のみ対応しています",
+                "Original files over 8 MiB must be UTF-8",
+                "超过 8 MiB 的原文件仅支持 UTF-8",
+                "8 MiB를 초과하는 원본 파일은 UTF-8만 지원합니다"
+            )
         );
         let (mut file, mut reader) = FileSession::start_stream(&src.path)?;
         while !file.document().complete() {
@@ -226,13 +287,23 @@ fn receive_original(src: &Source) -> Result<Tab> {
             .read_to_end(&mut bytes)?;
         ensure!(
             bytes.len() <= COPY_LIMIT,
-            "読み込み中にファイルが変更されました"
+            tr!(
+                "読み込み中にファイルが変更されました",
+                "The file changed while loading",
+                "加载过程中文件已更改",
+                "불러오는 중에 파일이 변경되었습니다"
+            )
         );
         FileSession::open_snapshot(&src.path, bytes, codec)?
     };
     ensure!(
         file.codec() == codec && file.path() == Some(&src.path) && fingerprint(&file) == src.sha256,
-        "原本が変更されています。seere で再読込してください"
+        tr!(
+            "原本が変更されています。seere で再読込してください",
+            "The original file changed. Reload it in seere.",
+            "原文件已更改。请在 seere 中重新加载。",
+            "원본 파일이 변경되었습니다. seere에서 다시 불러오세요."
+        )
     );
     let mut tab = Tab::opened(file, mode(src.delimiter)?);
     tab.linked_header = Some(src.header.unwrap_or_default());
@@ -244,7 +315,12 @@ fn receive_original(src: &Source) -> Result<Tab> {
                 Location::Cell(header as u64, 1)
             )
             .is_some(),
-            "見出しの行が見つかりません"
+            tr!(
+                "見出しの行が見つかりません",
+                "Header row not found",
+                "找不到表头行",
+                "머리글 행을 찾을 수 없습니다"
+            )
         );
     }
     match (src.line, src.column) {
@@ -254,7 +330,12 @@ fn receive_original(src: &Source) -> Result<Tab> {
                 src.delimiter as u8,
                 Location::Cell(line, col),
             )
-            .context("指定行・列を特定できません。原本を確認してください")?;
+            .context(tr!(
+                "指定行・列を特定できません。原本を確認してください",
+                "Could not locate the row or column. Check the original file.",
+                "找不到指定的行或列。请检查原文件。",
+                "지정한 행 또는 열을 찾을 수 없습니다. 원본 파일을 확인하세요."
+            ))?;
             // Keep the head at the field start for a round trip to the same
             // cell even if the following byte is a delimiter.
             if pos.range.is_empty() {
@@ -269,7 +350,12 @@ fn receive_original(src: &Source) -> Result<Tab> {
             tab.selection = ViewState::select(pos.range.end, pos.range.start);
         }
         (None, None) => (),
-        _ => anyhow::bail!("行・列を両方指定してください"),
+        _ => anyhow::bail!(tr!(
+            "行・列を両方指定してください",
+            "Specify both a row and a column",
+            "请同时指定行和列",
+            "행과 열을 모두 지정하세요"
+        )),
     }
     Ok(tab)
 }
@@ -278,18 +364,33 @@ fn mode(delimiter: char) -> Result<Mode> {
     match delimiter {
         ',' => Ok(Mode::Csv),
         '\t' => Ok(Mode::Tsv),
-        _ => anyhow::bail!("非対応の区切り文字です"),
+        _ => anyhow::bail!(tr!(
+            "非対応の区切り文字です",
+            "Unsupported delimiter",
+            "不支持此分隔符",
+            "지원하지 않는 구분 기호입니다"
+        )),
     }
 }
 fn validate_copy(text: &str, delimiter: char) -> Result<()> {
     ensure!(
         !text.is_empty() && text.len() <= COPY_LIMIT,
-        "空でない 8 MiB 以内の範囲を指定してください"
+        tr!(
+            "空でない 8 MiB 以内の範囲を指定してください",
+            "Select a nonempty range up to 8 MiB",
+            "请选择不超过 8 MiB 的非空范围",
+            "8 MiB 이하의 비어 있지 않은 범위를 선택하세요"
+        )
     );
     let index = delimited::index(text, delimiter, false);
     ensure!(
         index.issue.is_none() && !index.is_empty(),
-        "選択範囲の引用符と区切りを確認してください"
+        tr!(
+            "選択範囲の引用符と区切りを確認してください",
+            "Check quotes and delimiters in the selection",
+            "请检查选区内的引号和分隔符",
+            "선택 영역의 따옴표와 구분 기호를 확인하세요"
+        )
     );
     Ok(())
 }
@@ -308,7 +409,12 @@ fn prepare(req: &Request) -> Result<Tab> {
             tab.linked_header = Some(usize::from(*header));
             Ok(tab)
         }
-        Request::Saved { .. } => anyhow::bail!("非対応の要求です"),
+        Request::Saved { .. } => anyhow::bail!(tr!(
+            "非対応の要求です",
+            "Unsupported request",
+            "不支持此请求",
+            "지원하지 않는 요청입니다"
+        )),
     }
 }
 
@@ -321,7 +427,15 @@ impl Editor {
             .seere_path
             .clone()
             .or_else(|| bridge::discover(Peer::Nisaba).map(|p| p.display().to_string()))
-            .unwrap_or_else(|| "未検出 ・ 起動中の seere に接続できます".into())
+            .unwrap_or_else(|| {
+                tr!(
+                    "未検出 ・ 起動中の seere に接続できます",
+                    "Not found · Can connect to a running seere instance",
+                    "未检测到 · 可连接到运行中的 seere",
+                    "찾을 수 없음 · 실행 중인 seere에 연결할 수 있습니다"
+                )
+                .into()
+            })
     }
     pub fn seere_action(&mut self, action: Action, cx: &mut Context<Self>) -> Result<()> {
         use self::Action::*;
@@ -334,14 +448,27 @@ impl Editor {
                 .tabs
                 .iter()
                 .position(|t| t.file.document().same_document(rev))
-                .context("対象の文書が閉じられました")?;
+                .context(tr!(
+                    "対象の文書が閉じられました",
+                    "The target document was closed",
+                    "目标文档已关闭",
+                    "대상 문서가 닫혔습니다"
+                ))?;
             if !self.receive_in_window(index, None, false, cx)? {
                 self.active = index;
                 self.sync(cx);
             }
             return Ok(());
         }
-        ensure!(!self.linking, "seere と連携中です");
+        ensure!(
+            !self.linking,
+            tr!(
+                "seere と連携中です",
+                "Connecting to seere",
+                "正在连接 seere",
+                "seere에 연결 중입니다"
+            )
+        );
         if let Some(Panel::Seere(plan)) = &mut self.panel {
             match action {
                 Csv => plan.layout.csv = true,
@@ -351,14 +478,24 @@ impl Editor {
                     let plan = *plan;
                     ensure!(
                         plan.layout.header <= 1,
-                        "一時コピーでは先頭行だけを見出しにできます"
+                        tr!(
+                            "一時コピーでは先頭行だけを見出しにできます",
+                            "Temporary copies can only use the first row as the header",
+                            "临时副本只能将首行用作表头",
+                            "임시 사본은 첫 행만 머리글로 사용할 수 있습니다"
+                        )
                     );
                     let text = if plan.selection {
                         self.input.read(cx).transfer_selection()
                     } else {
                         ensure!(
                             self.doc().complete() && self.doc().buffer().len() <= COPY_LIMIT,
-                            "一時コピーは読み込み済みの 8 MiB までです"
+                            tr!(
+                                "一時コピーは読み込み済みの 8 MiB までです",
+                                "Temporary copies require loaded content up to 8 MiB",
+                                "临时副本仅支持已加载的内容，最多 8 MiB",
+                                "임시 사본은 불러온 내용 중 최대 8 MiB까지 지원합니다"
+                            )
                         );
                         self.doc().text()
                     };
@@ -392,15 +529,30 @@ impl Editor {
         let selection = matches!(action, Selection);
         ensure!(
             !self.grid.missing(tab),
-            "この列は原本にありません。セルを編集して適用するか、別のセルを選んでください"
+            tr!(
+                "この列は原本にありません。セルを編集して適用するか、別のセルを選んでください",
+                "This column is missing from the original file. Edit and apply the cell or choose another cell.",
+                "原文件中没有此列。请编辑并应用单元格，或选择其他单元格。",
+                "원본 파일에 이 열이 없습니다. 셀을 편집해 적용하거나 다른 셀을 선택하세요."
+            )
         );
         ensure!(
             !tab.simple,
-            "seere は引用ありで読み込みます。表で「単純区切り」を解除してください"
+            tr!(
+                "seere は引用ありで読み込みます。表で「単純区切り」を解除してください",
+                "seere recognizes quotes. Turn off simple delimiters in the table.",
+                "seere 会识别引号。请在表格中关闭简单分隔模式。",
+                "seere는 따옴표를 인식합니다. 표에서 단순 구분을 해제하세요."
+            )
         );
         ensure!(
             !tab.loading.saving && (selection || self.doc().complete()),
-            "読み込み・保存を完了してください"
+            tr!(
+                "読み込み・保存を完了してください",
+                "Wait for loading and saving to finish",
+                "请等待加载和保存完成",
+                "불러오기와 저장이 완료될 때까지 기다리세요"
+            )
         );
         let actual = self.seere_tab(cx)?;
         let dirty = actual.file.path().is_none() || actual.file.document().dirty();
@@ -428,7 +580,12 @@ impl Editor {
         if selection {
             ensure!(
                 !self.input.read(cx).transfer_selection().is_empty(),
-                "先に転送する範囲を選択してください"
+                tr!(
+                    "先に転送する範囲を選択してください",
+                    "Select a range to send first",
+                    "请先选择要发送的范围",
+                    "먼저 보낼 범위를 선택하세요"
+                )
             );
         }
         if !dirty
@@ -460,7 +617,12 @@ impl Editor {
         if let Some(path) = path {
             ensure!(
                 supported(path),
-                "原本は CSV・TSV・TXT に対応しています。一時コピーを利用してください"
+                tr!(
+                    "原本は CSV・TSV・TXT に対応しています。一時コピーを利用してください",
+                    "Only CSV, TSV and TXT originals are supported. Use a temporary copy.",
+                    "原文件仅支持 CSV、TSV、TXT。请使用临时副本。",
+                    "원본 파일은 CSV, TSV, TXT만 지원합니다. 임시 사본을 사용하세요."
+                )
             );
             if save {
                 session::check_destination(path)?;
@@ -481,7 +643,12 @@ impl Editor {
                 .tabs
                 .iter()
                 .position(|t| t.file.document().revision() == version)
-                .context("対象の文書が変更されました")?;
+                .context(tr!(
+                    "対象の文書が変更されました",
+                    "The target document changed",
+                    "目标文档已更改",
+                    "대상 문서가 변경되었습니다"
+                ))?;
             let actual = &owner.tabs[index];
             if save {
                 if actual.file.path().is_none() {
@@ -553,7 +720,13 @@ impl Editor {
             .as_ref()
             .map(PathBuf::from);
         self.linking = true;
-        self.notice = "seere に接続しています…".into();
+        self.notice = tr!(
+            "seere に接続しています…",
+            "Connecting to seere…",
+            "正在连接 seere…",
+            "seere에 연결 중…"
+        )
+        .into();
         let sender = self.input.downgrade();
         let version = self.doc().revision();
         let task = cx.background_spawn(async move {
@@ -573,21 +746,20 @@ impl Editor {
                     Ok(Reply::Opened {
                         existing,
                         positioned,
-                    }) => format!(
-                        "seere で{}を開きました{}",
+                    }) => trf!("seere で{}を開きました{}", "Opened {} in seere{}", "已在 seere 中打开{}{}", "seere에서 {} 열기 완료{}",
                         if existing {
-                            "既存のタブ"
+                            tr!("既存のタブ", "an existing tab", "已有标签页", "기존 탭")
                         } else {
-                            "新しいタブ"
+                            tr!("新しいタブ", "a new tab", "新标签页", "새 탭")
                         },
-                        if positioned { "（指定セル）" } else { "" }
+                        if positioned { tr!("（指定セル）", " (selected cell)", "（指定单元格）", " (지정한 셀)") } else { "" }
                     ),
                     Ok(Reply::Legacy) => {
-                        "旧版の seere に原本のみ渡しました。位置・設定は引き継がれません".into()
+                        tr!("旧版の seere に原本のみ渡しました。位置・設定は引き継がれません", "Sent only the original file to an older version of seere. Position and settings were omitted.", "仅向旧版 seere 发送了原文件，未传递位置和设置。", "이전 버전의 seere에 원본 파일만 보냈습니다. 위치와 설정은 전달되지 않습니다.").into()
                     }
-                    Ok(Reply::Ignored) => "seere の状態を確認してください".into(),
-                    Ok(Reply::Attention(msg) | Reply::Failed(msg)) => format!("seere　{msg}"),
-                    Err(e) => format!("seere　{e}　設定 → seere 連携"),
+                    Ok(Reply::Ignored) => tr!("seere の状態を確認してください", "Check seere", "请检查 seere 的状态", "seere 상태를 확인하세요").into(),
+                    Ok(Reply::Attention(msg) | Reply::Failed(msg)) => trf!("seere　{msg}", "seere  {msg}", "seere　{msg}", "seere  {msg}"),
+                    Err(e) => trf!("seere　{e}　設定 → seere 連携", "seere  {e}  Settings → seere", "seere　{e}　设置 → seere 集成", "seere  {e}  설정 → seere 연동"),
                 };
                 cx.notify();
             });
@@ -617,7 +789,13 @@ impl Editor {
         let server = match bridge::Server::start(Peer::Nisaba) {
             Ok(server) => server,
             Err(e) => {
-                self.notice = format!("{}　seere からの受信を開始できません（{e}）", self.notice);
+                self.notice = trf!(
+                    "{}　seere からの受信を開始できません（{e}）",
+                    "{}  Cannot receive requests from seere ({e})",
+                    "{}　无法开始接收 seere 的请求（{e}）",
+                    "{}  seere 요청 수신을 시작할 수 없습니다({e})",
+                    self.notice
+                );
                 return;
             }
         };
@@ -630,7 +808,13 @@ impl Editor {
                     continue;
                 };
                 let _ = this.update(cx, |s, cx| {
-                    s.notice = "seere から受信中 ・ 原本と位置を確認しています…".into();
+                    s.notice = tr!(
+                        "seere から受信中 ・ 原本と位置を確認しています…",
+                        "Receiving from seere · Checking file and position…",
+                        "正在从 seere 接收 · 正在检查原文件和位置…",
+                        "seere에서 수신 중 · 원본 파일 및 위치 확인 중…"
+                    )
+                    .into();
                     cx.notify();
                 });
                 let (message, tab) = cx
@@ -667,7 +851,12 @@ impl Editor {
         self.ready_to_close(cx)?;
         ensure!(
             !self.macros.recording && self.confirm.is_none(),
-            "確認・記録が終わってから再試行してください"
+            tr!(
+                "確認・記録が終わってから再試行してください",
+                "Try again after confirmation and recording finish",
+                "请在确认和录制完成后重试",
+                "확인과 녹화가 끝난 후 다시 시도하세요"
+            )
         );
         self.remember_selection(cx);
         let pos = match req {
@@ -683,7 +872,13 @@ impl Editor {
                 self.panel = Some(Panel::Existing(self.tabs[i].file.document().revision()));
                 win.activate_window();
                 return Ok(Reply::Attention(
-                    "nisaba の未保存の変更を確認してください".into(),
+                    tr!(
+                        "nisaba の未保存の変更を確認してください",
+                        "Check unsaved changes in nisaba",
+                        "请检查 nisaba 中未保存的更改",
+                        "nisaba에서 저장하지 않은 변경 사항을 확인하세요"
+                    )
+                    .into(),
                 ));
             }
             if self.receive_in_window(i, Some(&tab), pos.is_some(), cx)? {
@@ -718,11 +913,26 @@ impl Editor {
         self.grid_cursor = None;
         self.sync(cx);
         self.notice = match pos {
-            Some((l, c)) => format!("seere から開きました　元の {l} 行目・{c} 列目"),
-            None if self.tab().file.path().is_none() => {
-                "seere の選択範囲を新規文書にコピーしました".into()
-            }
-            None => "seere から開きました".into(),
+            Some((l, c)) => trf!(
+                "seere から開きました　元の {l} 行目・{c} 列目",
+                "Opened from seere · Original row {l}, column {c}",
+                "已从 seere 打开　原文件第 {l} 行、第 {c} 列",
+                "seere에서 열었습니다 · 원본 {l}행 {c}열"
+            ),
+            None if self.tab().file.path().is_none() => tr!(
+                "seere の選択範囲を新規文書にコピーしました",
+                "Copied the seere selection to a new document",
+                "已将 seere 的选区复制到新文档",
+                "seere 선택 영역을 새 문서에 복사했습니다"
+            )
+            .into(),
+            None => tr!(
+                "seere から開きました",
+                "Opened from seere",
+                "已从 seere 打开",
+                "seere에서 열었습니다"
+            )
+            .into(),
         };
         self.schedule(cx);
         win.activate_window();

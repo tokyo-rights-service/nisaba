@@ -155,7 +155,12 @@ pub(super) fn monitors(scale: f32) -> Vec<(String, Rect)> {
 fn device_rect(rect: Rect, scale: f32) -> Result<(i32, i32, u32, u32)> {
     ensure!(
         valid(rect) && scale.is_finite() && scale > 0.,
-        "X11 の表示領域が不正です"
+        tr!(
+            "X11 の表示領域が不正です",
+            "Invalid X11 display area",
+            "X11 显示区域无效",
+            "X11 표시 영역이 잘못되었습니다"
+        )
     );
     let bounds = rect.to_device_pixels(scale);
     let x = i16::try_from(bounds.origin.x.0)?;
@@ -167,7 +172,12 @@ fn device_rect(rect: Rect, scale: f32) -> Result<(i32, i32, u32, u32)> {
 
 fn window_id(win: &Window) -> Result<u32> {
     let RawWindowHandle::Xcb(handle) = HasWindowHandle::window_handle(win)?.as_raw() else {
-        bail!("X11 ウィンドウを取得できません");
+        bail!(tr!(
+            "X11 ウィンドウを取得できません",
+            "Could not access the X11 window",
+            "无法获取 X11 窗口",
+            "X11 창을 가져올 수 없습니다"
+        ));
     };
     Ok(handle.window.get())
 }

@@ -45,7 +45,12 @@ impl Report {
 fn check_cancel(cancel: &AtomicBool) -> Result<()> {
     ensure!(
         !cancel.load(Ordering::Relaxed),
-        "フォルダ内検索を中止しました"
+        tr!(
+            "フォルダ内検索を中止しました",
+            "Folder search canceled",
+            "已取消文件夹搜索",
+            "폴더 검색을 취소했습니다"
+        )
     );
     Ok(())
 }
@@ -55,7 +60,12 @@ fn filenames(pattern: &str) -> Result<Regex> {
     for term in pattern.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         ensure!(
             !term.contains(['/', '\\', '\0']),
-            "パスを含まないファイル名パターンを指定してください"
+            tr!(
+                "パスを含まないファイル名パターンを指定してください",
+                "Enter a file name pattern without a path",
+                "请输入不含路径的文件名模式",
+                "경로 없이 파일 이름 패턴을 입력하세요"
+            )
         );
         parts.push(regex::escape(term).replace(r"\*", ".*").replace(r"\?", "."));
     }
@@ -156,14 +166,32 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     let meta = file.metadata()?;
     ensure!(
         regular(&meta) && meta.is_file(),
-        "通常ファイルではありません"
+        tr!(
+            "通常ファイルではありません",
+            "Not a regular file",
+            "不是普通文件",
+            "일반 파일이 아닙니다"
+        )
     );
-    ensure!(meta.len() <= MAX_BYTES, "8 MiB を超えるため検索対象外です");
+    ensure!(
+        meta.len() <= MAX_BYTES,
+        tr!(
+            "8 MiB を超えるため検索対象外です",
+            "Skipped files over 8 MiB",
+            "超过 8 MiB，已跳过",
+            "8 MiB를 초과하여 검색에서 제외했습니다"
+        )
+    );
     let mut bytes = Vec::with_capacity(meta.len() as usize);
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     ensure!(
         bytes.len() as u64 == meta.len(),
-        "読み込み中にファイルサイズが変わりました"
+        tr!(
+            "読み込み中にファイルサイズが変わりました",
+            "File size changed while loading",
+            "加载时文件大小发生了变化",
+            "불러오는 중에 파일 크기가 바뀌었습니다"
+        )
     );
     folders::check_file(path)?;
     Ok(bytes)
@@ -173,18 +201,33 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 pub fn verify(entry: &Entry) -> Result<nisaba::storage::FileSession> {
     ensure!(
         !reserved(&entry.path, state_root()?.as_deref()),
-        "アプリの設定・復元記録は開けません"
+        tr!(
+            "アプリの設定・復元記録は開けません",
+            "Cannot open app settings or recovery records",
+            "无法打开应用设置或恢复记录",
+            "앱 설정과 복구 기록은 열 수 없습니다"
+        )
     );
     let bytes = read(&entry.path)?;
     ensure!(
         <[u8; 32]>::from(Sha256::digest(&bytes)) == entry.hash,
-        "検索後にファイルが変更されました。再検索してください"
+        tr!(
+            "検索後にファイルが変更されました。再検索してください",
+            "File changed after the search. Search again.",
+            "搜索后文件已更改。请重新搜索。",
+            "검색 후 파일이 바뀌었습니다. 다시 검색하세요"
+        )
     );
     let file = nisaba::storage::FileSession::open_snapshot(&entry.path, bytes, entry.codec)?;
     file.document()
         .buffer()
         .slice(entry.range.clone())
-        .context("検索位置を確認できません")?;
+        .context(tr!(
+            "検索位置を確認できません",
+            "Cannot verify the match position",
+            "无法确认匹配位置",
+            "일치 위치를 확인할 수 없습니다"
+        ))?;
     Ok(file)
 }
 
@@ -272,11 +315,22 @@ pub fn run(
     let root = root.canonicalize()?;
     ensure!(
         !reserved(&root, state.as_deref()),
-        "設定・復元用フォルダは検索できません"
+        tr!(
+            "設定・復元用フォルダは検索できません",
+            "Cannot search settings or recovery folders",
+            "无法搜索设置或恢复文件夹",
+            "설정 및 복구 폴더는 검색할 수 없습니다"
+        )
     );
-    let mut stack = vec![
-        Folder::open(root.clone()).with_context(|| format!("{} を開けません", root.display()))?,
-    ];
+    let mut stack = vec![Folder::open(root.clone()).with_context(|| {
+        trf!(
+            "{} を開けません",
+            "Cannot open {}",
+            "无法打开 {}",
+            "{} 열기 실패",
+            root.display()
+        )
+    })?];
     let mut report = Report::default();
     while let Some(folder) = stack.last_mut() {
         check_cancel(cancel)?;

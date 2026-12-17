@@ -95,7 +95,15 @@ impl Snapshot {
     pub fn encode(&self) -> Result<Value> {
         let body = if let Some(stream) = &self.stream {
             let patches = stream.delta.patches();
-            ensure!(self.dirty != patches.is_empty(), "変更記録を確認できません");
+            ensure!(
+                self.dirty != patches.is_empty(),
+                tr!(
+                    "変更記録を確認できません",
+                    "Cannot verify the edit history",
+                    "无法确认更改记录",
+                    "변경 기록을 확인할 수 없습니다"
+                )
+            );
             Body::Stream {
                 consumed: stream.consumed,
                 total: stream.total,
@@ -133,7 +141,15 @@ pub struct Restored {
 
 pub fn restore(data: Value) -> Result<Restored> {
     let record: Record = serde_json::from_value(data)?;
-    ensure!(record.version == FORMAT, "復元文書の形式が未対応です");
+    ensure!(
+        record.version == FORMAT,
+        tr!(
+            "復元文書の形式が未対応です",
+            "Unsupported recovery document format",
+            "不支持恢复文档的格式",
+            "지원하지 않는 복구 문서 형식입니다"
+        )
+    );
     let charset = [
         Charset::Utf8,
         Charset::Utf16Le,
@@ -144,7 +160,12 @@ pub fn restore(data: Value) -> Result<Restored> {
     ]
     .into_iter()
     .find(|c| c.name() == record.charset)
-    .context("復元文書の文字コードが未対応です")?;
+    .context(tr!(
+        "復元文書の文字コードが未対応です",
+        "Unsupported recovery document encoding",
+        "不支持恢复文档的编码",
+        "지원하지 않는 복구 문서 인코딩입니다"
+    ))?;
     let codec = Codec {
         charset,
         bom: record.bom,
@@ -164,10 +185,20 @@ pub fn restore(data: Value) -> Result<Restored> {
             modified,
             patches,
         } => {
-            let origin = record.origin.context("復元する原本の場所がありません")?;
+            let origin = record.origin.context(tr!(
+                "復元する原本の場所がありません",
+                "Missing original file path for recovery",
+                "缺少用于恢复的原始文件路径",
+                "복구할 원본 파일의 경로가 없습니다"
+            ))?;
             ensure!(
                 consumed <= total && codec.charset == Charset::Utf8,
-                "大容量文書の読込記録が不正です"
+                tr!(
+                    "大容量文書の読込記録が不正です",
+                    "Invalid loading record for a large file",
+                    "大文件的加载记录无效",
+                    "대용량 파일의 불러오기 기록이 올바르지 않습니다"
+                )
             );
             let reopened =
                 FileSession::reopen_stream(origin.path.as_ref(), consumed, total, origin.sha256)
@@ -177,13 +208,26 @@ pub fn restore(data: Value) -> Result<Restored> {
                         ensure!(
                             consumed == total
                                 || (modified.is_some() && file.stream_modified() == modified),
-                            "読み込み途中の原本が更新されています"
+                            tr!(
+                                "読み込み途中の原本が更新されています",
+                                "The original file changed before loading finished",
+                                "原始文件在加载完成前已更改",
+                                "불러오기가 끝나기 전에 원본 파일이 변경되었습니다"
+                            )
                         );
                         Ok(file)
                     });
             let (file, rescued) = match reopened {
                 Ok(mut file) => {
-                    ensure!(file.codec() == codec, "原本の文字コードが一致しません");
+                    ensure!(
+                        file.codec() == codec,
+                        tr!(
+                            "原本の文字コードが一致しません",
+                            "Original file encoding mismatch",
+                            "原始文件编码不匹配",
+                            "원본 파일의 인코딩이 일치하지 않습니다"
+                        )
+                    );
                     file.document_mut().replay(patches)?;
                     (file, false)
                 }
@@ -218,7 +262,12 @@ pub fn restore(data: Value) -> Result<Restored> {
             })
         }
         Body::Saved => {
-            let origin = record.origin.context("復元する原本の場所がありません")?;
+            let origin = record.origin.context(tr!(
+                "復元する原本の場所がありません",
+                "Missing original file path for recovery",
+                "缺少用于恢复的原始文件路径",
+                "복구할 원본 파일의 경로가 없습니다"
+            ))?;
             let (file, changed) = reopen(&origin)?;
             Ok(Restored {
                 file,
@@ -234,7 +283,12 @@ pub fn restore(data: Value) -> Result<Restored> {
         } => {
             ensure!(
                 record.origin.is_none() || dirty || progress.is_some(),
-                "保存済みの原本と復元本文が競合しています"
+                tr!(
+                    "保存済みの原本と復元本文が競合しています",
+                    "Saved file conflicts with recovered text",
+                    "已保存的原始文件与恢复的文本冲突",
+                    "저장된 원본 파일과 복구된 본문이 충돌합니다"
+                )
             );
             let matched = record
                 .origin

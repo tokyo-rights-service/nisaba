@@ -52,7 +52,14 @@ pub(super) fn directory() -> Option<PathBuf> {
 }
 
 pub fn reset() -> anyhow::Result<()> {
-    let dir = directory().ok_or_else(|| anyhow::anyhow!("設定の保存先がありません"))?;
+    let dir = directory().ok_or_else(|| {
+        anyhow::anyhow!(tr!(
+            "設定の保存先がありません",
+            "No settings location",
+            "未指定设置保存位置",
+            "설정 저장 위치가 없습니다"
+        ))
+    })?;
     reset_in(&dir)
 }
 
@@ -65,7 +72,12 @@ fn reset_in(dir: &std::path::Path) -> anyhow::Result<()> {
         (&file).take(8193).read_to_end(&mut bytes)?;
         anyhow::ensure!(
             bytes.len() <= 8192 && Saved::parse(&bytes).is_some(),
-            "位置記録の形式を確認してください"
+            tr!(
+                "位置記録の形式を確認してください",
+                "Check the saved window placement format",
+                "请检查已保存的窗口位置记录格式",
+                "저장된 창 위치 기록 형식을 확인하세요"
+            )
         );
         drop(file);
         fs::remove_file(path)?;

@@ -88,7 +88,12 @@ fn indent(text: &str, anchor: usize, head: usize, remove: bool) -> Result<Patch>
         if trim > 0 && trim == line.len() {
             ensure!(
                 !merges_breaks(text, start, end),
-                "行を結合せずに字下げを解除できません"
+                tr!(
+                    "行を結合せずに字下げを解除できません",
+                    "Removing the indentation would join lines",
+                    "取消缩进会合并行",
+                    "들여쓰기를 제거하면 줄이 합쳐집니다"
+                )
             );
         }
         for (pos, old) in positions.iter_mut().zip([anchor, head]) {
@@ -283,7 +288,12 @@ pub fn change(
         ensure!(
             text.is_char_boundary(at)
                 && !(text[..at].ends_with('\r') && text[at..].starts_with('\n')),
-            "選択位置を確認してください"
+            tr!(
+                "選択位置を確認してください",
+                "Check the selection position",
+                "请检查选择位置",
+                "선택 위치를 확인하세요"
+            )
         );
     }
     let selection = anchor.min(head)..anchor.max(head);
@@ -324,7 +334,12 @@ pub fn change(
                 if action == Action::Enter {
                     return Ok(None);
                 }
-                anyhow::bail!("このブロックでは見出し・チェック項目を変更できません");
+                anyhow::bail!(tr!(
+                    "このブロックでは見出し・チェック項目を変更できません",
+                    "This block does not support changing headings or checklist items",
+                    "此块无法更改标题或复选项",
+                    "이 블록에서는 제목이나 체크리스트 항목을 변경할 수 없습니다"
+                ));
             }
             Event::Start(Tag::Item) if r.start >= start && r.start <= at => list = true,
             Event::TaskListMarker(done) if action == Action::Task && r.start >= start => {
@@ -344,7 +359,12 @@ pub fn change(
     if action == Action::Enter {
         ensure!(
             matches!(newline, "\n" | "\r" | "\r\n"),
-            "改行の種類を確認してください"
+            tr!(
+                "改行の種類を確認してください",
+                "Check the line ending",
+                "请检查换行符类型",
+                "줄 바꿈 유형을 확인하세요"
+            )
         );
         return Ok(if list {
             marker_len
@@ -387,7 +407,12 @@ pub fn change(
                 let remove = level + usize::from(item.len() > level);
                 ensure!(
                     !merges_breaks(text, at, at + remove),
-                    "行を結合せずに見出しを解除できません"
+                    tr!(
+                        "行を結合せずに見出しを解除できません",
+                        "Removing the heading would join lines",
+                        "取消标题会合并行",
+                        "제목을 제거하면 줄이 합쳐집니다"
+                    )
                 );
                 Patch::prefix(at..at + remove, "", anchor, head)
             } else {

@@ -41,23 +41,59 @@ pub fn plan_open(
     layout: Layout,
     position: Option<Position>,
 ) -> Result<OpenPlan<'_>> {
-    ensure!(peer != Peer::Unavailable, "連携先がありません");
-    ensure!(!source.is_streamed(), "大容量の原本は連携の対象外です");
-    let path = source.path().context("未保存文書はコピーしてください")?;
+    ensure!(
+        peer != Peer::Unavailable,
+        tr!(
+            "連携先がありません",
+            "No receiving app",
+            "没有可接收的应用",
+            "받을 앱이 없습니다"
+        )
+    );
+    ensure!(
+        !source.is_streamed(),
+        tr!(
+            "大容量の原本は連携の対象外です",
+            "Large files cannot be shared between apps",
+            "不支持在应用间传递大文件",
+            "대용량 파일은 앱 간에 전달할 수 없습니다"
+        )
+    );
+    let path = source.path().context(tr!(
+        "未保存文書はコピーしてください",
+        "Send a copy of the unsaved document",
+        "请发送未保存文档的副本",
+        "저장하지 않은 문서는 복사본을 보내세요"
+    ))?;
     ensure!(
         source.document().complete() && !source.document().dirty(),
-        "読み込みを完了し、保存またはコピーを選んでください"
+        tr!(
+            "読み込みを完了し、保存またはコピーを選んでください",
+            "Finish loading, then choose Save or Copy",
+            "加载完毕后，请选择保存或复制",
+            "불러오기가 끝나면 저장 또는 복사를 선택하세요"
+        )
     );
     let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
     ensure!(
         ["csv", "tsv", "txt"]
             .iter()
             .any(|ext| extension.eq_ignore_ascii_case(ext)),
-        "対応しない原本です"
+        tr!(
+            "対応しない原本です",
+            "Unsupported original file",
+            "不支持此原始文件",
+            "지원하지 않는 원본 파일입니다"
+        )
     );
     ensure!(
         fs::read(path)? == source.original_bytes(),
-        "原本が変更されています"
+        tr!(
+            "原本が変更されています",
+            "The original file has changed",
+            "原始文件已更改",
+            "원본 파일이 변경되었습니다"
+        )
     );
     if peer == Peer::PathOnly {
         return Ok(OpenPlan::PathOnly(path));
@@ -86,10 +122,20 @@ impl OpenPlan<'_> {
         else {
             return Ok(None);
         };
-        let path = receiver.path().context("原本がありません")?;
+        let path = receiver.path().context(tr!(
+            "原本がありません",
+            "Original file missing",
+            "找不到原始文件",
+            "원본 파일이 없습니다"
+        ))?;
         ensure!(
             !source.is_streamed() && !receiver.is_streamed(),
-            "大容量の原本は連携の対象外です"
+            tr!(
+                "大容量の原本は連携の対象外です",
+                "Large files cannot be shared between apps",
+                "不支持在应用间传递大文件",
+                "대용량 파일은 앱 간에 전달할 수 없습니다"
+            )
         );
         ensure!(
             source.path() == Some(path)
@@ -97,26 +143,57 @@ impl OpenPlan<'_> {
                 && fs::read(path)? == receiver.original_bytes()
                 && receiver.document().complete()
                 && !receiver.document().dirty(),
-            "受信先で原本の状態を確認してください"
+            tr!(
+                "受信先で原本の状態を確認してください",
+                "Check the original file in the receiving app",
+                "请在接收应用中检查原始文件的状态",
+                "받는 앱에서 원본 파일의 상태를 확인하세요"
+            )
         );
         ensure!(
             source.codec() == receiver.codec() && *layout == receiver_layout,
-            "文字コードまたは区切り設定が異なります"
+            tr!(
+                "文字コードまたは区切り設定が異なります",
+                "Encoding or delimiter settings differ",
+                "编码或分隔符设置不一致",
+                "인코딩 또는 구분자 설정이 다릅니다"
+            )
         );
         let Some(pos) = position else {
             return Ok(None);
         };
         let text = receiver.document().text();
         let index = delimited::index(&text, layout.delimiter, layout.simple);
-        let row = index
-            .row_at_line(pos.physical_line)
-            .context("レコードの開始行ではありません")?;
-        let col = pos.column.checked_sub(1).context("列は1から始まります")?;
+        let row = index.row_at_line(pos.physical_line).context(tr!(
+            "レコードの開始行ではありません",
+            "This line does not start a record",
+            "此行不是记录的起始行",
+            "레코드의 시작 줄이 아닙니다"
+        ))?;
+        let col = pos.column.checked_sub(1).context(tr!(
+            "列は1から始まります",
+            "Column numbers start at 1",
+            "列号从 1 开始",
+            "열 번호는 1부터 시작합니다"
+        ))?;
         let cell = index
             .cells(row, col..col + 1)
             .and_then(|mut c| c.pop())
-            .context("指定列が存在しません")?;
-        ensure!(visible(row, col), "対象セルは非表示です");
+            .context(tr!(
+                "指定列が存在しません",
+                "Column does not exist",
+                "指定的列不存在",
+                "지정한 열이 없습니다"
+            ))?;
+        ensure!(
+            visible(row, col),
+            tr!(
+                "対象セルは非表示です",
+                "Target cell is hidden",
+                "目标单元格已隐藏",
+                "대상 셀이 숨겨져 있습니다"
+            )
+        );
         Ok(Some(cell.range))
     }
 }
@@ -150,8 +227,24 @@ impl Transfers {
         rows: usize,
         columns: usize,
     ) -> Result<()> {
-        ensure!(peer == Peer::Version1, "連携先はコピーを受け取れません");
-        ensure!(!self.entries.contains_key(&id), "この要求は処理済みです");
+        ensure!(
+            peer == Peer::Version1,
+            tr!(
+                "連携先はコピーを受け取れません",
+                "The receiving app cannot accept a copy",
+                "接收应用无法接收副本",
+                "상대 앱에서 복사본을 받을 수 없습니다"
+            )
+        );
+        ensure!(
+            !self.entries.contains_key(&id),
+            tr!(
+                "この要求は処理済みです",
+                "Request already processed",
+                "此请求已处理",
+                "이미 처리된 요청입니다"
+            )
+        );
         let parsed = delimited::parse(&snapshot.tsv, '\t', false);
         ensure!(
             rows > 0
@@ -159,25 +252,53 @@ impl Transfers {
                 && parsed.issue.is_none()
                 && parsed.rows.len() == rows
                 && parsed.rows.iter().all(|row| row.cells.len() == columns),
-            "コピーの行列が一致しません"
+            tr!(
+                "コピーの行列が一致しません",
+                "Copied rows and columns do not match",
+                "副本的行列不匹配",
+                "복사본의 행과 열이 일치하지 않습니다"
+            )
         );
         self.entries.insert(id, Entry::Pending(snapshot));
         Ok(())
     }
 
     pub fn cancel(&mut self, id: u64) -> Result<()> {
-        let entry = self.entries.get_mut(&id).context("不明な要求です")?;
-        ensure!(matches!(entry, Entry::Pending(_)), "処理済みの要求です");
+        let entry = self.entries.get_mut(&id).context(tr!(
+            "不明な要求です",
+            "Unknown request",
+            "未知请求",
+            "알 수 없는 요청입니다"
+        ))?;
+        ensure!(
+            matches!(entry, Entry::Pending(_)),
+            tr!(
+                "処理済みの要求です",
+                "Request already processed",
+                "此请求已处理",
+                "이미 처리된 요청입니다"
+            )
+        );
         *entry = Entry::Cancelled;
         Ok(())
     }
 
     /// Repeated delivery after an acknowledged success does not create a tab.
     pub fn deliver(&mut self, id: u64, receive: impl FnOnce(CopyData) -> Result<()>) -> Result<()> {
-        let entry = self.entries.get_mut(&id).context("不明な要求です")?;
+        let entry = self.entries.get_mut(&id).context(tr!(
+            "不明な要求です",
+            "Unknown request",
+            "未知请求",
+            "알 수 없는 요청입니다"
+        ))?;
         match entry {
             Entry::Delivered => return Ok(()),
-            Entry::Cancelled | Entry::Failed => bail!("取消または失敗した要求です"),
+            Entry::Cancelled | Entry::Failed => bail!(tr!(
+                "取消または失敗した要求です",
+                "Request canceled or failed",
+                "请求已取消或失败",
+                "취소되거나 실패한 요청입니다"
+            )),
             Entry::Pending(_) => {}
         }
         let Entry::Pending(data) = std::mem::replace(entry, Entry::Failed) else {

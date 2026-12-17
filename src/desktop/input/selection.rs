@@ -424,7 +424,12 @@ impl Input {
     ) -> anyhow::Result<()> {
         anyhow::ensure!(
             !self.composing() && request.spans == self.draft.spans,
-            "選択範囲が変わりました"
+            tr!(
+                "選択範囲が変わりました",
+                "The selection changed",
+                "选区已更改",
+                "선택 영역이 변경되었습니다"
+            )
         );
         let changed = self.draft.replace_many(&[&request.text]);
         self.edited(changed, w, cx);

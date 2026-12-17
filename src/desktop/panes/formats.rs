@@ -165,7 +165,7 @@ impl Editor {
                     match event {
                         input::Recorded::Command(step) => s.capture_step(step.clone(), cx),
                         input::Recorded::Unsupported => s.stop_recording(
-                            "入力を相対位置に変換できないため記録を停止しました",
+                            tr!("入力を相対位置に変換できないため記録を停止しました", "Recording stopped. Could not convert input to a relative position.", "无法将输入转换为相对位置，已停止录制。", "입력을 상대 위치로 변환할 수 없어 기록을 중지했습니다"),
                             cx,
                         ),
                     }
@@ -313,9 +313,19 @@ impl Editor {
                     || editor.confirm.is_some()))
         {
             self.notice = if !same {
-                "原文の更新後にもう一度操作してください"
+                tr!(
+                    "原文の更新後にもう一度操作してください",
+                    "Try again after the source updates",
+                    "请在源文本更新后重试",
+                    "원문 업데이트가 끝나면 다시 시도하세요"
+                )
             } else {
-                "他の画面での操作を完了してください"
+                tr!(
+                    "他の画面での操作を完了してください",
+                    "Finish the action in the other window",
+                    "请完成其他窗口中的操作",
+                    "다른 창에서 작업을 완료하세요"
+                )
             }
             .into();
             cx.notify();
@@ -366,7 +376,12 @@ impl Editor {
             .peers
             .iter_mut()
             .find(|p| &p.input == source)
-            .context("別窓が閉じられました")?;
+            .context(tr!(
+                "別窓が閉じられました",
+                "Separate window closed",
+                "独立窗口已关闭",
+                "별도 창이 닫혔습니다"
+            ))?;
         let tab = &mut self.tabs[index];
         let anchor = tab
             .file

@@ -4,6 +4,7 @@ use markdown::{
     paste::{self, Align},
     render::{Block, Kind},
 };
+use std::{cell::Cell, rc::Rc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Layout {
@@ -17,7 +18,7 @@ pub enum Layout {
 #[derive(Default)]
 pub struct Settings {
     pub layout: Layout,
-    pub manual: Option<&'static str>,
+    pub manual: Option<Manual>,
     pub slow: u8,
     pub allow_large: bool,
     pub outline: bool,
@@ -47,6 +48,8 @@ pub struct Preview {
     pub headings: Vec<usize>,
     pub list: ListState,
     pub horizontal: ScrollHandle,
+    pub vertical_grab: Rc<Cell<Option<f32>>>,
+    sync_after_layout: bool,
     pub code_width: Pixels,
     pub table_width: Pixels,
     pub revision: Option<Revision>,
@@ -56,7 +59,29 @@ pub struct Preview {
 
 pub const COLUMN: f32 = 120.;
 pub const MAX_LINE_BYTES: usize = 64 * 1024;
-pub const OMITTED_LINE: &str = "長い行を省略 · クリックで原文へ";
+const BLOCK_HEIGHT_HINT: f32 = 33.; // A 25 px text line and 4 px padding on each side.
+#[derive(Clone, Copy)]
+pub enum Manual {
+    Large,
+    Slow,
+}
+impl Manual {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Large => tr!("2 MiB 超", "Over 2 MiB", "超过 2 MiB", "2 MiB 초과"),
+            Self::Slow => tr!("解析が低速", "Slow parsing", "解析缓慢", "분석 지연"),
+        }
+    }
+}
+
+pub fn omitted_line() -> &'static str {
+    tr!(
+        "長い行を省略 · クリックで原文へ",
+        "Long line hidden · Click to view source",
+        "已省略长行 · 点击查看源文本",
+        "긴 줄 생략 · 클릭하여 원문 보기"
+    )
+}
 
 // Only unwrapped runs need a guard. Preserve ordinary multiline code and
 // the original block range used by Jump, including omitted bytes.
@@ -64,7 +89,7 @@ fn prepare_code(block: &mut Block) {
     if let Kind::Code(lang) = &mut block.kind
         && lang.len() > MAX_LINE_BYTES
     {
-        *lang = OMITTED_LINE.into();
+        *lang = omitted_line().into();
     }
     if matches!(block.kind, Kind::Code(_) | Kind::Metadata)
         && block.text.len() > MAX_LINE_BYTES
@@ -75,7 +100,7 @@ fn prepare_code(block: &mut Block) {
             .split('\n')
             .map(|s| {
                 if s.len() > MAX_LINE_BYTES {
-                    OMITTED_LINE
+                    omitted_line()
                 } else {
                     s
                 }
@@ -105,24 +130,14 @@ impl Preview {
             // GPUI builds visible_range from the previous offset and holds
             // the list borrow during this callback. Read the new anchor once
             // the wheel event has finished.
-            let generation = s.preview.generation;
-            cx.defer_in(w, move |s, _, cx| {
-                if s.preview.generation == generation
-                    && s.sync_scroll()
-                    && let Some(block) = s
-                        .preview
-                        .blocks
-                        .get(s.preview.list.logical_scroll_top().item_ix)
-                {
-                    let at = block.range.start;
-                    s.input.update(cx, |i, cx| i.view_from(at, cx));
-                }
-            });
+            s.defer_source_scroll(w, cx);
         }));
         Self {
             focus: cx.focus_handle(),
             list,
             horizontal: ScrollHandle::default(),
+            vertical_grab: Default::default(),
+            sync_after_layout: false,
             code_width: px(0.),
             table_width: px(0.),
             blocks: vec![],
@@ -141,6 +156,8 @@ impl Preview {
 
     fn clear(&mut self) {
         self.horizontal.set_offset(point(px(0.), px(0.)));
+        self.vertical_grab.set(None);
+        self.sync_after_layout = false;
         self.blocks.clear();
         self.headings.clear();
         self.revision = None;
@@ -158,6 +175,54 @@ impl Editor {
             && self.tab().md.layout == Layout::Split
             && !self.tab().md.outline
             && self.preview.revision == Some(self.doc().revision())
+    }
+
+    fn defer_source_scroll(&self, w: &mut Window, cx: &mut Context<Self>) {
+        let generation = self.preview.generation;
+        cx.defer_in(w, move |s, _, cx| {
+            if s.preview.generation == generation
+                && s.sync_scroll()
+                && let Some(block) = s
+                    .preview
+                    .blocks
+                    .get(s.preview.list.logical_scroll_top().item_ix)
+            {
+                let at = block.range.start;
+                s.input.update(cx, |i, cx| i.view_from(at, cx));
+            }
+        });
+    }
+
+    pub fn preview_scroll_range(&mut self, w: &mut Window, cx: &mut Context<Self>) -> (f32, f32) {
+        let list = &self.preview.list;
+        // GPUI clears height hints when the width changes. Keep the measured
+        // sizes and estimate unseen blocks as a single padded line. This
+        // avoids laying out the entire Markdown document to size the thumb.
+        if list.max_offset_for_scrollbar().y > px(0.) && list.is_scrolled_to_end().is_none() {
+            list.clone().with_uniform_item_height(px(BLOCK_HEIGHT_HINT));
+            // Refresh visible item bounds, invalidated when installing hints.
+            w.request_animation_frame();
+        }
+        if std::mem::take(&mut self.preview.sync_after_layout) {
+            self.defer_source_scroll(w, cx);
+        }
+        (
+            list.max_offset_for_scrollbar().y.into(),
+            -f32::from(list.scroll_px_offset_for_scrollbar().y),
+        )
+    }
+
+    pub fn scroll_preview(&mut self, offset: f32, cx: &mut Context<Self>) {
+        let list = &self.preview.list;
+        if px(offset) >= list.max_offset_for_scrollbar().y {
+            // The final block may be taller than its estimate. GPUI lays out
+            // backwards from its actual bottom and resolves the top anchor.
+            list.scroll_to_end();
+        } else {
+            list.set_offset_from_scrollbar(point(px(0.), px(-offset)));
+        }
+        self.preview.sync_after_layout = self.sync_scroll();
+        cx.notify();
     }
 
     fn scroll_block(&self, at: usize, force: bool) {
@@ -212,7 +277,7 @@ impl Editor {
             return;
         }
         if !force && !self.tab().md.allow_large && self.doc().buffer().len() > 2 * 1024 * 1024 {
-            self.tab_mut().md.manual = Some("2 MiB 超");
+            self.tab_mut().md.manual = Some(Manual::Large);
         }
         if !force && self.tab().md.manual.is_some() {
             return;
@@ -259,7 +324,7 @@ impl Editor {
                 if !force {
                     md.slow = if slow { md.slow.saturating_add(1) } else { 0 };
                     if md.slow >= 3 {
-                        md.manual = Some("解析が低速");
+                        md.manual = Some(Manual::Slow);
                     }
                 }
                 s.input.update(cx, |i, cx| {
@@ -281,7 +346,9 @@ impl Editor {
                     s.preview.code_width = px(0.);
                     s.preview.table_width =
                         blocks.iter().map(table_width).max().unwrap_or_default();
-                    s.preview.list.reset(blocks.len());
+                    s.preview
+                        .list
+                        .reset_with_uniform_height(blocks.len(), px(BLOCK_HEIGHT_HINT));
                     s.preview.blocks = blocks;
                     s.preview.revision = Some(revision);
                     if restore && top.item_ix < s.preview.blocks.len() {
@@ -311,7 +378,15 @@ impl Editor {
 
     fn edit_markdown(&mut self, action: Edit, cx: &mut Context<Self>) -> Result<bool> {
         let input = self.input.read(cx);
-        ensure!(input.plain_selection(), "単一の選択範囲で操作してください");
+        ensure!(
+            input.plain_selection(),
+            tr!(
+                "単一の選択範囲で操作してください",
+                "Use a single selection",
+                "请使用单个选区",
+                "선택 영역 하나만 사용하세요"
+            )
+        );
         let state = input.state();
         let Some(p) = edit::change(
             input.text(),
@@ -364,7 +439,12 @@ impl Editor {
     pub fn markdown_action(&mut self, action: Action, cx: &mut Context<Self>) -> Result<()> {
         ensure!(
             self.tab().mode == Mode::Markdown,
-            "Markdown に切り替えてください"
+            tr!(
+                "Markdown に切り替えてください",
+                "Switch to Markdown",
+                "请切换到 Markdown",
+                "Markdown으로 전환하세요"
+            )
         );
         match action {
             Action::Layout(layout) => {
@@ -390,16 +470,27 @@ impl Editor {
             Action::Jump(rev, ix) | Action::Check(rev, ix) => {
                 ensure!(
                     self.doc().revision() == rev && self.preview.revision == Some(rev),
-                    "プレビューを更新してください"
+                    tr!(
+                        "プレビューを更新してください",
+                        "Refresh the preview",
+                        "请刷新预览",
+                        "미리 보기를 새로 고치세요"
+                    )
                 );
-                let b = self
-                    .preview
-                    .blocks
-                    .get(ix)
-                    .context("段落が見つかりません")?;
+                let b = self.preview.blocks.get(ix).context(tr!(
+                    "段落が見つかりません",
+                    "Paragraph not found",
+                    "未找到段落",
+                    "문단을 찾을 수 없습니다"
+                ))?;
                 if matches!(action, Action::Check(..)) {
                     let Kind::Task { at, .. } = b.kind else {
-                        anyhow::bail!("チェック項目がありません")
+                        anyhow::bail!(tr!(
+                            "チェック項目がありません",
+                            "No checklist item",
+                            "没有复选项",
+                            "체크 항목이 없습니다"
+                        ))
                     };
                     let (range, value) = markdown::toggle_task(self.input.read(cx).text(), at)?;
                     // A checkbox replaces just one ASCII byte. Preserve the
@@ -424,20 +515,38 @@ impl Editor {
                 }
             }
             Action::Edit(e) => {
-                ensure!(!self.preview_only(), "原文を表示してください");
+                ensure!(
+                    !self.preview_only(),
+                    tr!(
+                        "原文を表示してください",
+                        "Show the source",
+                        "请显示源文本",
+                        "원문을 표시하세요"
+                    )
+                );
                 self.edit_markdown(e, cx)?;
             }
             Action::Paste => {
                 let input = self.input.read(cx);
                 ensure!(
                     !self.preview_only() && input.plain_selection(),
-                    "原文で挿入先を1箇所選択してください"
+                    tr!(
+                        "原文で挿入先を1箇所選択してください",
+                        "Choose one insertion point in the source",
+                        "请在源文本中选择一个插入位置",
+                        "원문에서 삽입 위치 한 곳을 선택하세요"
+                    )
                 );
                 let state = input.state();
                 let source = cx
                     .read_from_clipboard()
                     .and_then(|i| i.text())
-                    .context("クリップボードに文字列がありません")?;
+                    .context(tr!(
+                        "クリップボードに文字列がありません",
+                        "No text on the clipboard",
+                        "剪贴板中没有文本",
+                        "클립보드에 텍스트가 없습니다"
+                    ))?;
                 self.panel = Some(Panel::Markdown(Paste::new(
                     source,
                     self.doc().revision(),
@@ -453,7 +562,13 @@ impl Editor {
                 };
                 let value = copy(i.text(), i.state().head, delimiter)?;
                 cx.write_to_clipboard(ClipboardItem::new_string(value));
-                self.notice = "表をコピーしました".into();
+                self.notice = tr!(
+                    "表をコピーしました",
+                    "Table copied",
+                    "已复制表格",
+                    "표를 복사했습니다"
+                )
+                .into();
             }
             _ => {}
         }
@@ -480,7 +595,12 @@ impl Editor {
             Action::Apply => {
                 ensure!(
                     rev == p.revision,
-                    "原文が変更されました。貼り付けをやり直してください"
+                    tr!(
+                        "原文が変更されました。貼り付けをやり直してください",
+                        "Source changed. Paste again.",
+                        "源文本已更改。请重新粘贴。",
+                        "원문이 바뀌었습니다. 다시 붙여넣으세요"
+                    )
                 );
                 let input = self.input.read(cx);
                 let patch = p.patch(input.text(), input.newline())?;
@@ -534,7 +654,12 @@ impl Paste {
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         ensure!(
             !c.has_breaks || self.breaks,
-            "セル内改行の変換を確認してください"
+            tr!(
+                "セル内改行の変換を確認してください",
+                "Confirm conversion of line breaks in cells",
+                "请确认转换单元格内的换行符",
+                "셀 안의 줄 바꿈 변환을 확인하세요"
+            )
         );
         let before = &text[..self.range.start];
         let after = &text[self.range.end..];
@@ -573,7 +698,12 @@ impl Paste {
         let new = [before, &value, after].concat();
         ensure!(
             markdown::table_at(&new, at),
-            "ここでは表になりません。コードやメタデータの外を選択してください"
+            tr!(
+                "ここでは表になりません。コードやメタデータの外を選択してください",
+                "Cannot insert a table here. Choose a position outside code or metadata.",
+                "此处无法插入表格。请在代码和元数据之外选择位置。",
+                "여기에는 표를 삽입할 수 없습니다. 코드와 메타데이터 밖을 선택하세요"
+            )
         );
         Ok(edit::Patch {
             range: self.range.clone(),
@@ -597,7 +727,7 @@ mod tests {
         let mut b = super::markdown::render::blocks(&source).remove(0);
         super::prepare_code(&mut b);
         assert_eq!(&source[b.range], source);
-        assert_eq!(b.text, format!("{lines}{}\nend", super::OMITTED_LINE));
+        assert_eq!(b.text, format!("{lines}{}\nend", super::omitted_line()));
         assert!(b.spans.is_empty());
     }
 

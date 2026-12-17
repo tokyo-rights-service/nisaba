@@ -17,11 +17,19 @@ use windows_sys::Win32::{
 };
 
 fn hwnd(win: &Window) -> Result<HWND> {
-    let handle = HasWindowHandle::window_handle(win)
-        .ok()
-        .context("Windows の窓を取得できません")?;
+    let handle = HasWindowHandle::window_handle(win).ok().context(tr!(
+        "Windows の窓を取得できません",
+        "Could not access the Windows window handle",
+        "无法获取 Windows 窗口句柄",
+        "Windows 창 핸들을 가져올 수 없습니다"
+    ))?;
     let RawWindowHandle::Win32(raw) = handle.as_raw() else {
-        bail!("Windows の窓を取得できません");
+        bail!(tr!(
+            "Windows の窓を取得できません",
+            "Could not access the Windows window handle",
+            "无法获取 Windows 窗口句柄",
+            "Windows 창 핸들을 가져올 수 없습니다"
+        ));
     };
     Ok(raw.hwnd.get() as HWND)
 }
@@ -69,7 +77,12 @@ pub(super) fn apply(
     let r = rect.to_device_pixels(scale);
     ensure!(
         r.size.width.0 > 0 && r.size.height.0 > 0,
-        "無効なウィンドウサイズです"
+        tr!(
+            "無効なウィンドウサイズです",
+            "Invalid window size",
+            "窗口大小无效",
+            "창 크기가 잘못되었습니다"
+        )
     );
     // No await or message pump between acquiring the handle and using it.
     unsafe {
@@ -86,7 +99,12 @@ pub(super) fn apply(
             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
         ) == 0
         {
-            return Err(std::io::Error::last_os_error()).context("窓を移動できません");
+            return Err(std::io::Error::last_os_error()).context(tr!(
+                "窓を移動できません",
+                "Could not move the window",
+                "无法移动窗口",
+                "창을 이동할 수 없습니다"
+            ));
         }
     }
     Ok(())

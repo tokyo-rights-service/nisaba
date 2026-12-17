@@ -1,3 +1,4 @@
+param([switch]$CheckLanguages)
 $ErrorActionPreference="Stop"
 $project = Split-Path -Parent $PSScriptRoot
 Add-Type -AssemblyName UIAutomationClient
@@ -19,8 +20,15 @@ foreach ($cpu in "arm64","x64") {
     [IO.File]::WriteAllText($tsv, "sku" + [char]9 + "price" + [Environment]::NewLine + "123" + [char]9 + "1,000")
     $info.EnvironmentVariables["NISABA_RECOVERY"] = "1"
     $info.Arguments = '"' + $folder + '" "' + $file + '" "' + $csv + '" "' + $tsv + '"'
-    foreach ($phase in "open", "restore") {
-        if ($phase -eq "restore") { $info.Arguments = "" }
+    $phases = @("open", "restore")
+    if ($CheckLanguages) { $phases += @("ja", "en", "zh-CN", "ko") }
+    foreach ($phase in $phases) {
+        if ($phase -ne "open") { $info.Arguments = "" }
+        if ($phase -notin @("open", "restore")) {
+            # Use ASCII source so Windows PowerShell works with any local code page.
+            $json = '{"version":1,"margin":"chars","ruler":"column","guide":0,"visible":false,"marks":["space"],"options":{"language":"' + $phase + '"}}'
+            [IO.File]::WriteAllText("$state\display.json", $json, [Text.UTF8Encoding]::new($false))
+        }
         Write-Output "$cpu $phase"
         $p = [Diagnostics.Process]::Start($info)
         try {
@@ -37,6 +45,14 @@ foreach ($cpu in "arm64","x64") {
             $window = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).Current
             Write-Output "Rect=$($window.BoundingRectangle) offscreen=$($window.IsOffscreen) class=$($window.ClassName)"
             if (!$p.Responding -or $window.IsOffscreen -or $window.BoundingRectangle.Width -lt 500 -or $p.MainWindowTitle -notlike "nisaba *") {throw "No visible editor"}
+            $suffix = switch ($phase) {
+                "ja" { "\u30d7\u30ec\u30d3\u30e5\u30fc\u7248$" }
+                "en" { "Preview$" }
+                "zh-CN" { "\u9884\u89c8\u7248$" }
+                "ko" { "\ubbf8\ub9ac \ubcf4\uae30$" }
+                default { "" }
+            }
+            if ($p.MainWindowTitle -cnotmatch $suffix) { throw "Wrong UI language on $phase" }
             if (!$p.CloseMainWindow() -or !$p.WaitForExit(6000)) {throw "Quit failed"}
             if ($p.ExitCode -ne 0) { throw "Unclean exit" }
             Write-Output "Exited $($p.ExitCode)"

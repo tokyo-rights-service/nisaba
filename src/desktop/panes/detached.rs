@@ -21,6 +21,16 @@ pub(super) struct SourceWindow {
     notice: String,
 }
 
+fn window_title(name: &str, dirty: bool) -> String {
+    let mark = if dirty { " ●" } else { "" };
+    trf!(
+        "nisaba  ·  {name}{mark}  ·  別窓",
+        "nisaba  ·  {name}{mark}  ·  Separate window",
+        "nisaba  ·  {name}{mark}  ·  独立窗口",
+        "nisaba  ·  {name}{mark}  ·  별도 창"
+    )
+}
+
 impl Editor {
     pub(super) fn launch_group(
         &mut self,
@@ -32,7 +42,7 @@ impl Editor {
     ) {
         let group = self.views.group(id).unwrap();
         let sidebar = group.sidebar.clone();
-        let title = format!("nisaba  ·  {name}  ·  別窓");
+        let title = window_title(&name, false);
         let occupied = self
             .views
             .groups
@@ -129,7 +139,12 @@ impl Editor {
             Err(error) => {
                 let _ = this.update(cx, |s, cx| {
                     s.close_local(id, None, cx);
-                    s.notice = format!("別窓を開けませんでした ({error})");
+                    s.notice = trf!(
+                        "別窓を開けませんでした ({error})",
+                        "Could not open a separate window ({error})",
+                        "无法打开独立窗口（{error}）",
+                        "별도 창을 열 수 없습니다({error})"
+                    );
                 });
             }
         })
@@ -213,10 +228,22 @@ impl SourceWindow {
                 if s.macros.playing() {
                     s.macros.cancel(None);
                 } else if s.macros.recording {
-                    s.macros.status = "閉じる前にマクロの記録を停止してください".into();
+                    s.macros.status = tr!(
+                        "閉じる前にマクロの記録を停止してください",
+                        "Stop recording the macro before closing",
+                        "关闭前请停止录制宏",
+                        "닫기 전에 매크로 기록을 중지하세요"
+                    )
+                    .into();
                 } else if last && !s.macros.pending.is_empty() {
                     s.macros.visible = true;
-                    s.macros.status = "記録を保存または破棄してから閉じてください".into();
+                    s.macros.status = tr!(
+                        "記録を保存または破棄してから閉じてください",
+                        "Save or discard the recording before closing",
+                        "关闭前请保存或丢弃录制内容",
+                        "기록을 저장하거나 버린 후 닫으세요"
+                    )
+                    .into();
                 } else {
                     return false;
                 }
@@ -235,13 +262,26 @@ impl SourceWindow {
     }
 
     fn try_open(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) -> Result<()> {
-        anyhow::ensure!(!self.composing(cx), "先に編集中の入力を確定してください");
+        anyhow::ensure!(
+            !self.composing(cx),
+            tr!(
+                "先に編集中の入力を確定してください",
+                "Finish the current input first",
+                "请先确认正在编辑的输入",
+                "먼저 입력을 확정하세요"
+            )
+        );
         anyhow::ensure!(
             !self
                 .format
                 .as_ref()
                 .is_some_and(|v| v.read(cx).macros.recording || v.read(cx).macros.playing()),
-            "先にマクロを停止してください"
+            tr!(
+                "先にマクロを停止してください",
+                "Stop the macro first",
+                "请先停止宏",
+                "먼저 매크로를 중지하세요"
+            )
         );
         if let Some(p) = path.as_ref().filter(|p| p.is_dir()) {
             self.sidebar.update(cx, |s, cx| s.add_folder(p.clone(), cx));
@@ -325,7 +365,13 @@ impl SourceWindow {
                         | Command::Edit(Target::Cell(..))
                 )
             {
-                self.notice = "先にマクロの記録を停止してください".into();
+                self.notice = tr!(
+                    "先にマクロの記録を停止してください",
+                    "Stop recording the macro first",
+                    "请先停止录制宏",
+                    "먼저 매크로 기록을 중지하세요"
+                )
+                .into();
                 cx.notify();
                 return;
             }
@@ -364,7 +410,13 @@ impl SourceWindow {
                         .is_some_and(|g| g.current(w, cx) != g.input())
                 });
                 if side {
-                    self.notice = "F8 で元のペインに移動してください".into();
+                    self.notice = tr!(
+                        "F8 で元のペインに移動してください",
+                        "Press F8 to return to the original pane",
+                        "按 F8 返回原窗格",
+                        "F8을 눌러 원래 창으로 돌아가세요"
+                    )
+                    .into();
                 } else {
                     v.update(cx, |s, cx| s.dispatch(cmd, w, cx));
                 }
@@ -382,7 +434,13 @@ impl SourceWindow {
                 || v.tree.focus.is_focused(w) && !matches!(cmd, Command::Source("c", _))
                 || v.grid.focus.is_focused(w) && matches!(cmd, Command::Source("v" | "x", _))
             {
-                self.notice = "原文または値の入力欄で操作してください".into();
+                self.notice = tr!(
+                    "原文または値の入力欄で操作してください",
+                    "Use this in the source or value field",
+                    "请在源文本或值输入框中操作",
+                    "원문 또는 값 입력란에서 작업하세요"
+                )
+                .into();
                 cx.notify();
                 return;
             }
@@ -440,7 +498,13 @@ impl SourceWindow {
                         Ok(Ok(Some(paths))) => s.open_paths(&paths, cx),
                         Ok(Ok(None)) => (),
                         _ => {
-                            s.notice = "ファイルを選択できませんでした".into();
+                            s.notice = tr!(
+                                "ファイルを選択できませんでした",
+                                "Could not select a file",
+                                "无法选择文件",
+                                "파일을 선택할 수 없습니다"
+                            )
+                            .into();
                             cx.notify();
                         }
                     });
@@ -451,7 +515,13 @@ impl SourceWindow {
             Command::Workspace(a @ (W::Refresh | W::Reveal | W::CopyPath)) => {
                 let path = self.focused_path(w, cx);
                 if path.is_none() && !matches!(a, W::Refresh) {
-                    self.notice = "保存済みのファイルを選択してください".into();
+                    self.notice = tr!(
+                        "保存済みのファイルを選択してください",
+                        "Choose a saved file",
+                        "请选择已保存的文件",
+                        "저장된 파일을 선택하세요"
+                    )
+                    .into();
                 } else {
                     self.sidebar.update(cx, |s, cx| {
                         s.set_current(path, cx);
@@ -484,7 +554,13 @@ impl SourceWindow {
                         Command::Workspace(W::Reopen) => {
                             reopen = g.closed.last().cloned();
                             if reopen.is_none() {
-                                self.notice = "閉じたファイルはありません".into();
+                                self.notice = tr!(
+                                    "閉じたファイルはありません",
+                                    "No recently closed files",
+                                    "没有最近关闭的文件",
+                                    "최근 닫은 파일이 없습니다"
+                                )
+                                .into();
                             }
                         }
                         Command::View(Action::New) => {
@@ -520,12 +596,24 @@ impl SourceWindow {
                                     }
                                 }
                             } else {
-                                self.notice = "主画面の操作を完了してください".into();
+                                self.notice = tr!(
+                                    "主画面の操作を完了してください",
+                                    "Finish the action in the main window",
+                                    "请完成主窗口中的操作",
+                                    "기본 창에서 작업을 완료하세요"
+                                )
+                                .into();
                             }
                         }
                         _ => {
                             if !s.peer_command(&input, &cmd, w, cx) {
-                                self.notice = "この操作は主画面から実行してください".into();
+                                self.notice = tr!(
+                                    "この操作は主画面から実行してください",
+                                    "Use the main window for this action",
+                                    "请在主窗口执行此操作",
+                                    "기본 창에서 이 작업을 실행하세요"
+                                )
+                                .into();
                             }
                         }
                     }
@@ -667,7 +755,11 @@ impl Render for SourceWindow {
         let widget = group.input().clone();
         let active = group.active;
         let neutral = widget.read(cx).settings().options.neutral;
-        let hint = chrome::hint(editor, "folder.add", "フォルダを追加");
+        let hint = chrome::hint(
+            editor,
+            "folder.add",
+            tr!("フォルダを追加", "Add folder", "添加文件夹", "폴더 추가"),
+        );
         let dialog = self.format.as_ref().is_some_and(|v| {
             let v = v.read(cx);
             v.file_menu.is_some() || v.panel.is_some() || v.keyboard.page.is_some()
@@ -692,6 +784,20 @@ impl Render for SourceWindow {
             } else {
                 owner.read(cx).views.group(self.id).unwrap().width_ratio()
             };
+        let width = if !dialog
+            && owner
+                .read(cx)
+                .views
+                .group(self.id)
+                .unwrap()
+                .split
+                .as_ref()
+                .is_some_and(|s| s.below)
+        {
+            width - scrollbar::THICKNESS
+        } else {
+            width
+        };
         if self.format.is_none() {
             let v = cx.new(|cx| Editor::format_view(&owner, self.id, widget.clone(), cx));
             cx.subscribe_in(&v, w, |s, _, cmd: &Command, w, cx| {
@@ -751,15 +857,7 @@ impl Render for SourceWindow {
                 preferences::Tone::Dark => true,
             },
         );
-        let title = format!(
-            "nisaba  ·  {}{}  ·  別窓",
-            tab.title(),
-            if tab.file.document().dirty() {
-                " ●"
-            } else {
-                ""
-            }
-        );
+        let title = window_title(&tab.title(), tab.file.document().dirty());
         if self.title != title {
             w.set_window_title(&title);
             self.title = title;
@@ -832,11 +930,29 @@ impl Render for SourceWindow {
             self.split_content(content, editor, group, w, cx)
         });
         let message = if formats.read(cx).macros.playing() {
-            "マクロ再生中　Esc で停止".into()
+            tr!(
+                "マクロ再生中　Esc で停止",
+                "Playing macro · Esc to stop",
+                "正在回放宏　按 Esc 停止",
+                "매크로 재생 중　Esc로 중지"
+            )
+            .into()
         } else if editor.views.editing.is_some() {
-            "操作中の画面で確定またはキャンセルしてください".into()
+            tr!(
+                "操作中の画面で確定またはキャンセルしてください",
+                "Confirm or cancel in the active window",
+                "请在操作中的窗口确认或取消",
+                "작업 중인 창에서 확인하거나 취소하세요"
+            )
+            .into()
         } else if input.blocked {
-            "主画面の操作を完了してください".into()
+            tr!(
+                "主画面の操作を完了してください",
+                "Finish the action in the main window",
+                "请完成主窗口中的操作",
+                "기본 창에서 작업을 완료하세요"
+            )
+            .into()
         } else if let Some(error) = editor.recovery.failure() {
             error.to_owned()
         } else if !self.notice.is_empty() {
@@ -858,13 +974,7 @@ impl Render for SourceWindow {
             .bg(rgb(0xfffefa))
             .text_color(rgb(0x352f27))
             .text_sm()
-            .font_family(if cfg!(target_os = "windows") {
-                "Yu Gothic UI"
-            } else if cfg!(target_os = "macos") {
-                "Hiragino Sans"
-            } else {
-                "IPAGothic"
-            })
+            .font_family(crate::language::family())
             .child(
                 div()
                     .id("detached-source")
@@ -908,5 +1018,33 @@ impl Render for SourceWindow {
                     ))
                     .when(!locked, |d| bars.bind(d, cx)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::window_title;
+    use nisaba::i18n::{Language::*, with_language};
+
+    #[test]
+    fn window_title_keeps_name_and_dirty_marker_when_language_changes() {
+        let name = "別窓.原文.편집.md";
+        for (lang, suffix) in [
+            (Ja, "別窓"),
+            (En, "Separate window"),
+            (Zh, "独立窗口"),
+            (Ko, "별도 창"),
+        ] {
+            with_language(lang, || {
+                assert_eq!(
+                    window_title(name, false),
+                    format!("nisaba  ·  {name}  ·  {suffix}")
+                );
+                assert_eq!(
+                    window_title(name, true),
+                    format!("nisaba  ·  {name} ●  ·  {suffix}")
+                );
+            });
+        }
     }
 }

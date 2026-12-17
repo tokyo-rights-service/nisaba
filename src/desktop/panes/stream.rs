@@ -72,12 +72,25 @@ impl Peer {
     }
 
     pub(super) fn navigate(&mut self, tab: &Tab, m: pages::Move, cx: &mut App) -> Result<()> {
-        ensure!(tab.file.is_streamed(), "段階読込の文書のみ");
+        ensure!(
+            tab.file.is_streamed(),
+            tr!(
+                "段階読込の文書のみ",
+                "Incrementally loaded documents only",
+                "仅适用于分段加载的文档",
+                "단계별로 불러오는 문서 전용"
+            )
+        );
         let mut state = ViewState::default();
         if pages::navigate_page(tab.file.document().buffer(), &mut self.page, &mut state, m) {
             self.load(tab, state, cx);
         } else if tab.has_more() && matches!(m, pages::Move::Forward) {
-            anyhow::bail!("ここまで読み込み済みです")
+            anyhow::bail!(tr!(
+                "ここまで読み込み済みです",
+                "Loaded up to this point",
+                "已加载至此处",
+                "여기까지 불러왔습니다"
+            ))
         }
         Ok(())
     }

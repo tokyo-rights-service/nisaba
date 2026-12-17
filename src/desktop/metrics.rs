@@ -87,11 +87,11 @@ impl Metrics {
         }
         lines.push(start..text.len());
         let ending = match endings {
-            0 => "改行なし",
+            0 => tr!("改行なし", "No EOL", "无换行符", "줄 바꿈 없음"),
             1 => "LF",
             2 => "CRLF",
             4 => "CR",
-            _ => "混在",
+            _ => tr!("混在", "Mixed", "混合", "혼합"),
         };
 
         measure_bytes(text, codec, &mut steps);

@@ -8,31 +8,36 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## Windows preview
 
-[Version 0.1.0-preview.3](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.3) has a **Japanese interface**. The [English guide](wiki/Home.md) explains the menu labels and shortcuts.
+[Version 0.1.0-preview.4](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.4) adds four display languages and vertical scrollbars. Choose the installer for your processor. Setup uses your Windows display language when supported.
 
 | Computer | Installer |
 | --- | --- |
-| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.3/nisaba-0.1.0-preview.3-windows-x64-setup.exe) |
-| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.3/nisaba-0.1.0-preview.3-windows-arm64-setup.exe) |
+| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.4/nisaba-0.1.0-preview.4-windows-x64-setup.exe) |
+| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.4/nisaba-0.1.0-preview.4-windows-arm64-setup.exe) |
 
-Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.3/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
+Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.4/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
 
 **Try the preview with disposable copies of non-sensitive files.** Saving can overwrite the original. Keep backups and avoid simultaneous writes from another program. Experimental [session recovery](wiki/Recovery.md) stores unsaved text and paths locally in plain text by default. Saved macros can also contain text you typed or pasted.
 
-## New in preview 3
+## New in preview 4
 
-- Open a `.txt` file or a file without an extension. If nisaba [detects CSV or TSV](wiki/CSV-and-TSV.md#detect-tables-in-text-files), the table opens alongside the source. You can change the format under **表示 → 文書形式**.
+- **Choose your display language.** The editor supports English, Japanese, Simplified Chinese and Korean. It follows your system language by default and uses English for unsupported languages. Open **Settings → General → Display language** to [change the language](wiki/Settings-and-shortcuts.md#change-the-display-language) in all windows. Your choice persists after restarting.
+- **Scroll vertically in any pane.** Drag the [right-hand scrollbar](wiki/Files-and-windows.md#vertical-scrolling) or click its track to move through the source, tables, Markdown previews, JSON trees, folder lists, search results and dialogs. The bar appears when the content exceeds the available height.
+
+## Working with files and panes
+
+- Open a `.txt` file or a file without an extension. If nisaba [detects CSV or TSV](wiki/CSV-and-TSV.md#detect-tables-in-text-files), the table opens alongside the source. You can change the format under **View → Document format**.
 - [Scroll horizontally](wiki/Files-and-windows.md#horizontal-scrolling) through long lines, wide Markdown tables, JSON trees, tabs and search results. Each pane scrolls independently in both the main window and separate windows.
 - [Drag the right edge of the folder sidebar](wiki/Files-and-windows.md#folders-and-tabs) to resize it. This replaces the − and ＋ buttons at the bottom of the sidebar.
 
 ## Try a cell edit
 
 1. Download [bakery.tsv](site/examples/bakery.tsv) with GitHub's **Download raw file** button. Open the copy with **Ctrl+O**. If prompted, choose UTF-8.
-2. Select **分割** (split) to show the source and table together. In the row for くるみの丸パン (walnut rolls), double-click the quantity **24** in the second column.
+2. Select **Split** to show the source and table together. Find the walnut rolls in the third data row and double-click **24** in the second column.
 3. Replace it with **28** and press **Ctrl+Enter** to apply. Check the same row in the source. **Ctrl+Z** restores the previous quantity.
 4. Follow the [illustrated guide](https://nisaba.rights.tokyo/guide-en) to explore the walnut roll recipe as [Markdown](site/examples/recipe.md) or [JSON](site/examples/bread.json). Each sample is an independent file.
 
-Open the command palette with **Ctrl+Shift+P**. Search for an English command ID such as `view.csv`, `json.format` or `app.preferences`. Hover over toolbar icons to see their names and current shortcuts.
+Open the command palette with **Ctrl+Shift+P**. Search by command name in any of the four languages or enter an ID such as `view.csv`, `json.format` or `app.preferences`. Hover over toolbar icons to see their names and current shortcuts.
 
 ## Explore the editor
 

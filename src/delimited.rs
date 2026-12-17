@@ -96,11 +96,23 @@ impl Table {
         col: usize,
         value: &str,
     ) -> Result<(Range<usize>, String)> {
-        let row = self
-            .rows
-            .get(row)
-            .ok_or_else(|| anyhow::anyhow!("編集できない行です"))?;
-        ensure!(col < self.width, "列が表の範囲外です");
+        let row = self.rows.get(row).ok_or_else(|| {
+            anyhow::anyhow!(tr!(
+                "編集できない行です",
+                "This row cannot be edited",
+                "无法编辑此行",
+                "이 행은 편집할 수 없습니다"
+            ))
+        })?;
+        ensure!(
+            col < self.width,
+            tr!(
+                "列が表の範囲外です",
+                "Column outside the table",
+                "列超出表格范围",
+                "열이 표 범위를 벗어났습니다"
+            )
+        );
         match row.cells.get(col) {
             Some(cell) => self.dialect.replacement(cell, row.empty_would_merge, value),
             None => self.dialect.extend(
@@ -144,7 +156,15 @@ impl Dialect {
         let structural =
             value.contains([self.delimiter, '\r', '\n']) || (value.is_empty() && empty_would_merge);
         if self.simple {
-            ensure!(!structural, "単純区切りのままでは行と列を保てません");
+            ensure!(
+                !structural,
+                tr!(
+                    "単純区切りのままでは行と列を保てません",
+                    "Simple delimiters cannot preserve the rows and columns",
+                    "使用简单分隔符无法保留原有行列结构",
+                    "단순 구분자로는 행과 열을 유지할 수 없습니다"
+                )
+            );
             text.push_str(value);
         } else if structural || value.contains('"') || quoted {
             text.push('"');
@@ -336,10 +356,23 @@ impl RowIndex<'_> {
         col: usize,
         value: &str,
     ) -> Result<(Range<usize>, String)> {
-        ensure!(col < self.width, "列が表の範囲外です");
-        let (found, range, quoted) = self
-            .field_or_last(row, col)
-            .ok_or_else(|| anyhow::anyhow!("編集できない行です"))?;
+        ensure!(
+            col < self.width,
+            tr!(
+                "列が表の範囲外です",
+                "Column outside the table",
+                "列超出表格范围",
+                "열이 표 범위를 벗어났습니다"
+            )
+        );
+        let (found, range, quoted) = self.field_or_last(row, col).ok_or_else(|| {
+            anyhow::anyhow!(tr!(
+                "編集できない行です",
+                "This row cannot be edited",
+                "无法编辑此行",
+                "이 행은 편집할 수 없습니다"
+            ))
+        })?;
         if found < col {
             return self.dialect.extend(range.end, col - found, value);
         }

@@ -4,6 +4,9 @@
 set -eu
 export GPUI_ALLOW_SOFTWARE=1 LIBGL_ALWAYS_SOFTWARE=true
 unset WAYLAND_DISPLAY
+# Existing UI checks use Japanese captions and exact control positions.
+export LC_MESSAGES=ja_JP.UTF-8
+unset LC_ALL
 exec xvfb-run -a -s '-screen 0 1160x780x24 -nolisten tcp' python3 - "${1:-target/debug/nisaba}" <<'PY'
 from contextlib import contextmanager
 import ctypes as c
@@ -420,13 +423,14 @@ def request_close(target=None):
     raise AssertionError('Missing app window')
 
 
-def slide(x, y, end):
+def slide(x, y, end, end_y=None):
+    end_y = y if end_y is None else end_y
     xt.XTestFakeMotionEvent(display, -1, x, y, 0)
     flush()
     xt.XTestFakeButtonEvent(display, 1, 1, 0)
     for fraction in (.2, .5, .8, 1):
         flush()
-        xt.XTestFakeMotionEvent(display, -1, round(x + (end - x)*fraction), y, 0)
+        xt.XTestFakeMotionEvent(display, -1, round(x + (end - x)*fraction), round(y + (end_y - y)*fraction), 0)
     flush()
     xt.XTestFakeButtonEvent(display, 1, 0, 0)
     flush()
@@ -465,10 +469,10 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         special(0xffc5)  # F8
 
     @contextmanager
-    def start(*paths):
+    def start(*paths, title='プレビュー版'):
         app = subprocess.Popen([sys.argv[1], *paths], env=env)
         try:
-            focus('プレビュー版')
+            focus(title)
             time.sleep(.8)
             yield app
         finally:
@@ -504,6 +508,60 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         combo('p')
         type_word(word)
         special(enter)
+
+    if os.environ.get('NISABA_TEST_LANGUAGE_ONLY'):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='0')
+            path = root / '原文_测试_한글.txt'
+            source = 'id\tvalue\r\n001\t麦\r\n002\t봄'.encode()
+            path.write_bytes(source)
+            labels = [
+                ('ja', 'プレビュー版', '別窓'),
+                ('en', 'Preview', 'Separate window'),
+                ('zh-CN', '预览版', '独立窗口'),
+                ('ko', '미리 보기', '별도 창'),
+            ]
+            for locale, (_, main, other) in zip(
+                    ['ja_JP.UTF-8', 'en_US.UTF-8', 'zh_CN.UTF-8', 'ko_KR.UTF-8'], labels):
+                env['LC_MESSAGES'] = locale
+                with start(path, title=main) as app:
+                    request_close(window_id(main))
+                    assert app.wait(timeout=6) == 0
+            # Unsupported locale falls back to English. Change the setting in a
+            # separate window and check both hosts, the saved ID and a restart.
+            env['LC_MESSAGES'] = 'de_DE.UTF-8'
+            with start(path, title='Preview') as app:
+                combo('n')
+                focus('Separate window')
+                command('preferences')
+                type_word('language')
+                for code, main, other in labels:
+                    special(enter)
+                    special(0xff54)
+                    special(enter)
+                    focus(main)
+                    focus(other)
+                    assert window_id(path.name) is not None
+                    assert json.loads((root/'display.json').read_bytes())['options']['language'] == code
+                special(esc)
+                request_close(window_id(main))
+                assert app.wait(timeout=6) == 0
+            with start(path, title='미리 보기') as app:
+                command('preferences')
+                type_word('language')
+                special(enter)
+                special(0xff54)  # Wrap from Korean to Follow system
+                special(enter)
+                focus('Preview')
+                assert json.loads((root/'display.json').read_bytes()).get('options', {}).get('language', 'system') == 'system'
+                special(esc)
+                request_close(window_id('Preview'))
+                assert app.wait(timeout=6) == 0
+            assert path.read_bytes() == source
+            print('Four UI languages, system fallback, both windows, persistence and source bytes OK', flush=True)
+        return
 
     if os.environ.get('NISABA_TEST_DETECT_ONLY'):
         # Enter the second field directly without choosing a format first.
@@ -587,7 +645,7 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         print('Text file detection, detached editing, streaming and manual override OK', flush=True)
         return
 
-    if os.environ.get('NISABA_TEST_SCROLL_ONLY'):
+    if os.environ.get('NISABA_TEST_VERTICAL_ONLY') or os.environ.get('NISABA_TEST_SCROLL_ONLY'):
         # Read pixels on the private Xvfb display. A change to ViewState alone
         # would not detect a missing or off-screen thumb.
         x11.XGetImage.restype = c.c_void_p
@@ -601,6 +659,167 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
             finally:
                 x11.XDestroyImage(image)
 
+    if os.environ.get('NISABA_TEST_VERTICAL_ONLY'):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='0')
+            path = root/'long.txt'
+            source = ''.join(f'{n:03d} ' + 'ab'*130 + '\n' for n in range(150))
+            path.write_text(source)
+            with start(path) as app:
+                thumb_at(1126, 201)
+                thumb_at(1126, 699, False)
+                special(0xff53, [0xffe1])  # keep the first character selected
+                click(1110, 709)
+                slide(1126, 201, 1126, 707)
+                thumb_at(1126, 699)
+                thumb_at(1126, 201, False)
+                thumb_at(1110, 709)
+                key('x')
+                key('s', True)
+                assert path.read_text() == 'x' + source[1:]
+                undo_save()
+                assert path.read_text() == source
+                # Hiding the bars and undoing the edit must not retain a drag.
+                key('a', True)
+                key('x')
+                thumb_at(1126, 201, False)
+                key('z', True)
+                special(0xff50, [ctrl])
+                thumb_at(1126, 201)
+                xt.XTestFakeMotionEvent(display, -1, 445, 355, 0)
+                for _ in range(4):
+                    for down in (1, 0):
+                        xt.XTestFakeButtonEvent(display, 5, down, 0)
+                flush()
+                thumb_at(1126, 195, False)
+                click(1126, 193)
+                thumb_at(1126, 201)
+                combo('j')
+                click(575, 701)
+                thumb_at(575, 699)
+                thumb_at(1126, 231)
+                combo('n')
+                focus('別窓')
+                click(1044, 225)
+                thumb_at(1044, 230)
+                slide(1044, 235, 1044, 692)
+                thumb_at(1044, 683)
+                thumb_at(1126, 231)
+                quit_main(app)
+            assert path.read_text() == source
+            print('Source selection, Undo, wheel, both axes, split and detached tracks OK', flush=True)
+
+            with start(path) as app:
+                key('f', True)
+                type_word('ab')
+                special(enter)
+                time.sleep(.5)
+                click(999, 184)  # expand matching rows
+                thumb_at(1126, 580)
+                click(1126, 701)
+                thumb_at(1126, 699)
+                thumb_at(1126, 317)  # separate source viewport
+                special(esc)
+                quit_main(app)
+            assert path.read_text() == source
+            print('Find results move independently of the source OK', flush=True)
+
+        for name, source, top, bottom in [
+            ('a.tsv', ''.join(f'{n}\t' + '\t'.join(map(str, range(12))) + '\n' for n in range(150)), 202, 662),
+            ('a.json', json.dumps(['abcdef'*64 + str(i) for i in range(150)], indent=2), 239, 669),
+            ('a.md', '\n\n'.join(f'## Title {n}' for n in range(150)) + '\n\n~~~\n' + 'line\n'*100 + 'last\n~~~', 240, 701),
+        ]:
+            with TemporaryDirectory() as directory:
+                env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                           NISABA_SEERE_DIR=directory, NISABA_RECOVERY='0')
+                path = Path(directory)/name
+                path.write_text(source)
+                with start(path) as app:
+                    thumb_at(1126, top)
+                    if name.endswith('json'):
+                        click(1110, 676)
+                        thumb_at(1110, 676)
+                    slide(1126, top, 1126, bottom+10)
+                    thumb_at(1126, bottom)
+                    thumb_at(1126, top, False)
+                    if name.endswith('json'):
+                        thumb_at(1110, 676)
+                    click(1126, top)
+                    thumb_at(1126, top)
+                    combo('n')
+                    focus('別窓')
+                    click(1044, bottom-15)
+                    thumb_at(1044, bottom-15)
+                    thumb_at(1126, top)
+                    quit_main(app)
+                assert path.read_text() == source
+                if name.endswith('tsv'):
+                    # Two stacked panes cannot both fit at their minimum
+                    # height. The outer track exposes the entire lower input.
+                    with start(path) as app:
+                        combo('k')
+                        x11.XResizeWindow(display, window_id('プレビュー版'), 640, 400)
+                        flush()
+                        thumb_at(666, 166)
+                        thumb_at(657, 236)
+                        click(666, 401)
+                        thumb_at(666, 399)
+                        thumb_at(657, 360)
+                        click(657, 394)
+                        thumb_at(657, 391)
+                        thumb_at(666, 399)
+                        quit_main(app)
+                    assert path.read_text() == source
+                print(name, 'vertical track in both windows OK', flush=True)
+
+        with TemporaryDirectory() as directory:
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='0')
+            folder = Path(directory)/'tree'
+            folder.mkdir()
+            for i in range(130):
+                (folder/(f'{i:03d}' + ('abc'*14 if i == 0 else '') + '.txt')).touch()
+            with start(folder) as app:
+                thumb_at(252, 211)
+                click(251, 678)
+                thumb_at(250, 678)
+                slide(252, 211, 252, 676)
+                thumb_at(252, 671)
+                thumb_at(250, 678)
+                click(252, 205)
+                thumb_at(250, 678)
+                thumb_at(252, 211)
+                combo('p')
+                thumb_at(891, 281)
+                click(891, 557)
+                thumb_at(891, 555)
+                # Wheel up with the pointer still on the list track.
+                for _ in range(5):
+                    for down in (1, 0):
+                        xt.XTestFakeButtonEvent(display, 4, down, 0)
+                flush()
+                thumb_at(891, 555, False)
+                special(esc)
+                x11.XResizeWindow(display, window_id('プレビュー版'), 640, 400)
+                flush()
+                click(166, 55)
+                thumb_at(595, 83)
+                click(595, 425)
+                thumb_at(595, 425)
+                special(esc)
+                command('preferences')
+                thumb_at(659, 50)
+                click(659, 423)
+                thumb_at(659, 423)
+                thumb_at(659, 50, False)
+                special(esc)
+                quit_main(app)
+            print('Folder and palette lists, menu and settings in a short window OK', flush=True)
+        return
+
+    if os.environ.get('NISABA_TEST_SCROLL_ONLY'):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
@@ -2009,7 +2228,7 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         print('Streamed split, shared history, window, restoration and byte comparison OK', path.stat().st_size, flush=True)
 
 
-if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['RESIZE', 'SCROLL', 'DETECT']):
+if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['RESIZE', 'SCROLL', 'VERTICAL', 'DETECT', 'LANGUAGE']):
     panes_check()
     sys.exit(0)
 

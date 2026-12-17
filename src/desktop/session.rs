@@ -34,7 +34,12 @@ fn check_outside(root: &Path, path: &Path) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
         .canonicalize()?;
-    let file = parent.join(path.file_name().context("ファイル名がありません")?);
+    let file = parent.join(path.file_name().context(tr!(
+        "ファイル名がありません",
+        "Missing file name",
+        "缺少文件名",
+        "파일 이름이 없습니다"
+    ))?);
     let reserved = |dir: &Path| {
         if let Ok(relative) = file.strip_prefix(dir) {
             let mut parts = relative.iter();
@@ -50,7 +55,12 @@ fn check_outside(root: &Path, path: &Path) -> Result<()> {
     };
     ensure!(
         !reserved(&root),
-        "アプリの復元記録や設定ファイルは文書として扱えません"
+        tr!(
+            "アプリの復元記録や設定ファイルは文書として扱えません",
+            "Settings and recovery files cannot be opened as documents",
+            "无法将应用的恢复记录和设置文件作为文档打开",
+            "앱의 복구 기록 및 설정 파일은 문서로 열 수 없습니다"
+        )
     );
     Ok(())
 }
@@ -189,9 +199,15 @@ fn decode(value: &Value) -> Result<(Tab, bool, bool)> {
             .as_deref()
             .and_then(Path::file_name)
             .map(|name| name.to_string_lossy().into_owned());
-        let name = name.unwrap_or_else(|| "新規メモ".into());
+        let name =
+            name.unwrap_or_else(|| tr!("新規メモ", "New note", "新建笔记", "새 메모").into());
         Some(if partial_rescue {
-            format!("編集断片・{name}")
+            trf!(
+                "編集断片・{name}",
+                "Edits · {name}",
+                "编辑片段 · {name}",
+                "편집 조각 · {name}"
+            )
         } else {
             name
         })
@@ -292,7 +308,15 @@ impl Writer {
             .chain(layout.workspace.as_ref())
             .find_map(|value| Saved::deserialize(value).ok());
         if workspace.is_none() && (stored.is_some() || layout.workspace.is_some()) {
-            messages.push("ワークスペースの設定を復元できないため初期状態に戻しました".into());
+            messages.push(
+                tr!(
+                    "ワークスペースの設定を復元できないため初期状態に戻しました",
+                    "Could not restore workspace settings. Defaults restored",
+                    "无法恢复工作区设置，已重置为默认值",
+                    "작업 공간 설정을 복원할 수 없어 기본값으로 재설정했습니다"
+                )
+                .into(),
+            );
         }
         let mut tabs = vec![];
         let mut active = 0;
@@ -322,40 +346,75 @@ impl Writer {
         }
 
         if reset != 0 {
-            messages.push(format!(
-                "表示設定を読み取れない {reset} 件を原文で開きました"
+            messages.push(trf!(
+                "表示設定を読み取れない {reset} 件を原文で開きました",
+                "Opened {reset} in Source view because display settings were unreadable",
+                "无法读取显示设置，已用源文本视图打开 {reset} 项",
+                "표시 설정을 읽을 수 없어 {reset}개를 원문으로 열었습니다"
             ));
         }
         let protected = self.journal.protection().is_some();
         if protected {
-            messages.push("一部の記録を隔離できないため、元の復元記録を保護しています".into());
+            messages.push(
+                tr!(
+                    "一部の記録を隔離できないため、元の復元記録を保護しています",
+                    "Some entries could not be isolated. Keeping the original recovery data safe",
+                    "部分记录无法隔离，正在保护原恢复记录",
+                    "일부 기록을 격리할 수 없어 기존 복구 기록을 보호합니다"
+                )
+                .into(),
+            );
         } else if session.damaged + skipped > 0 {
-            messages.push(format!(
+            messages.push(trf!(
                 "復元できない記録 {} 件を隔離しました",
+                "Isolated {} unrecoverable entries",
+                "已隔离 {} 条无法恢复的记录",
+                "복구할 수 없는 기록 {}개를 격리했습니다",
                 session.damaged + skipped
             ));
         }
         if partial && protected {
-            messages.push("大容量の原本を照合できないため編集断片と位置を救出しました".into());
+            messages.push(
+                tr!(
+                    "大容量の原本を照合できないため編集断片と位置を救出しました",
+                    "Could not verify the large file. Recovered edits and their positions",
+                    "无法核对大文件原件，已恢复编辑片段和位置",
+                    "대용량 원본을 확인할 수 없어 편집 조각과 위치를 복구했습니다"
+                )
+                .into(),
+            );
         } else if partial {
             messages.push(
-                "大容量の原本を照合できません。編集断片と位置を救出し、元の復元記録を隔離しました"
+                tr!("大容量の原本を照合できません。編集断片と位置を救出し、元の復元記録を隔離しました", "Could not verify the large file. Recovered edits and positions and isolated the original recovery data", "无法核对大文件原件，已恢复编辑片段和位置，并隔离原恢复记录", "대용량 원본을 확인할 수 없습니다. 편집 조각과 위치를 복구하고 기존 복구 기록을 격리했습니다")
                     .into(),
             );
         }
         let rescued = tabs.iter().filter(|t| t.rescued.is_some()).count();
         if rescued > 0 {
-            messages.push(format!(
-                "原本と照合できない {} 件を別のメモに救出しました",
+            messages.push(trf!("原本と照合できない {} 件を別のメモに救出しました", "Recovered {} entries as separate notes because the originals could not be verified", "无法核对原件，已将 {} 项恢复为独立笔记", "원본을 확인할 수 없는 항목 {}개를 별도 메모로 복구했습니다",
                 rescued
             ));
         }
         if !session.clean_exit && !tabs.is_empty() {
             messages.push(
-                "最後の復元記録を開きました。直前の入力は残っていない場合があります".to_owned(),
+                tr!(
+                    "最後の復元記録を開きました。直前の入力は残っていない場合があります",
+                    "Opened the last recovery snapshot. The latest input may be missing",
+                    "已打开上次恢复记录，可能缺少最后的输入",
+                    "마지막 복구 기록을 열었습니다. 최근 입력이 누락되었을 수 있습니다"
+                )
+                .to_owned(),
             );
         } else if tabs.iter().any(|t| t.file.document().dirty()) {
-            messages.push("前回の未保存の作業を復元しました".to_owned());
+            messages.push(
+                tr!(
+                    "前回の未保存の作業を復元しました",
+                    "Restored unsaved work from the last session",
+                    "已恢复上次未保存的工作",
+                    "이전에 저장하지 않은 작업을 복원했습니다"
+                )
+                .to_owned(),
+            );
         }
         active = active.min(tabs.len().saturating_sub(1));
         Ok(Loaded {
@@ -378,10 +437,14 @@ impl Writer {
                 Ok((active, snapshot.encode()?, serde_json::to_value(layout)?))
             })
             .transpose();
-        let mut current = self
-            .committed
-            .lock()
-            .map_err(|_| anyhow!("復元記録の書き込みが中断されました"))?;
+        let mut current = self.committed.lock().map_err(|_| {
+            anyhow!(tr!(
+                "復元記録の書き込みが中断されました",
+                "Writing recovery data was interrupted",
+                "恢复记录写入中断",
+                "복구 기록 쓰기가 중단되었습니다"
+            ))
+        })?;
         if seq <= *current {
             return Ok(());
         }
@@ -426,17 +489,47 @@ impl Autosave {
     }
     pub(super) fn status(&self) -> &'static str {
         if !self.enabled() {
-            "復元記録を利用できません"
+            tr!(
+                "復元記録を利用できません",
+                "Recovery unavailable",
+                "恢复记录不可用",
+                "복구 기록을 사용할 수 없습니다"
+            )
         } else if self.writing {
-            "復元記録を更新中"
+            tr!(
+                "復元記録を更新中",
+                "Updating recovery data",
+                "正在更新恢复记录",
+                "복구 기록 업데이트 중"
+            )
         } else if self.idle.is_some() {
-            "自動記録を待っています"
+            tr!(
+                "自動記録を待っています",
+                "Waiting for automatic backup",
+                "等待自动记录",
+                "자동 기록 대기 중"
+            )
         } else if !self.warning.is_empty() {
-            "記録に失敗しました"
+            tr!(
+                "記録に失敗しました",
+                "Could not write recovery data",
+                "记录失败",
+                "기록에 실패했습니다"
+            )
         } else if self.recorded {
-            "復元記録を更新しました"
+            tr!(
+                "復元記録を更新しました",
+                "Recovery data updated",
+                "恢复记录已更新",
+                "복구 기록을 업데이트했습니다"
+            )
         } else {
-            "自動復元は有効です"
+            tr!(
+                "自動復元は有効です",
+                "Automatic recovery on",
+                "已启用自动恢复",
+                "자동 복구 켜짐"
+            )
         }
     }
     fn stop_timers(&mut self) {
@@ -457,11 +550,22 @@ impl Editor {
             || std::env::var_os("NISABA_RECOVERY").is_some_and(|v| v == "0")
         {
             self.recovery.opted_out = true;
-            self.recovery.warning = "自動復元は無効です".into();
+            self.recovery.warning = tr!(
+                "自動復元は無効です",
+                "Automatic recovery off",
+                "已关闭自动恢复",
+                "자동 복구 꺼짐"
+            )
+            .into();
             return Ok(());
         }
         let dir = placement::directory()
-            .context("設定の保存先がありません")?
+            .context(tr!(
+                "設定の保存先がありません",
+                "No settings location available",
+                "无可用的设置保存位置",
+                "설정 저장 위치가 없습니다"
+            ))?
             .join("recovery");
         let writer = Writer::open(&dir)?;
         let Loaded {
@@ -473,8 +577,11 @@ impl Editor {
         } = writer.load()?;
         self.views.layout = layout;
         if let Some(error) = writer.journal.protection() {
-            self.recovery.warning = format!(
-                "復元記録を保護中です。今回の変更はファイルに保存してください。破棄しても前回の記録は残ります（{error}）"
+            self.recovery.warning = trf!(
+                "復元記録を保護中です。今回の変更はファイルに保存してください。破棄しても前回の記録は残ります（{error}）",
+                "Previous recovery data is protected. Save current edits to a file. Discarding edits leaves earlier data intact ({error})",
+                "正在保护恢复记录。请将本次更改保存到文件。即使放弃更改，上次记录也会保留（{error}）",
+                "기존 복구 기록을 보호 중입니다. 현재 변경 사항은 파일로 저장하세요. 변경 사항을 버려도 이전 기록은 남습니다 ({error})"
             );
         }
         self.recovery.writer = Some(Arc::new(writer));
@@ -557,12 +664,22 @@ impl Editor {
             .tabs
             .iter()
             .position(|t| t.file.document().same_document(revision) && t.file.document().dirty())
-            .context("未保存の文書が見つかりません")?;
+            .context(tr!(
+                "未保存の文書が見つかりません",
+                "Unsaved document not found",
+                "找不到未保存的文档",
+                "저장하지 않은 문서를 찾을 수 없습니다"
+            ))?;
         self.remember_selection(cx);
         if self.tabs[index].views.hidden {
             ensure!(
                 self.receive_in_window(index, None, false, cx)?,
-                "別窓が見つかりません"
+                tr!(
+                    "別窓が見つかりません",
+                    "Window not found",
+                    "找不到独立窗口",
+                    "별도 창을 찾을 수 없습니다"
+                )
             );
         } else {
             self.active = index;
@@ -589,7 +706,14 @@ impl Editor {
                     s.recovery.recorded = result.is_ok();
                     s.recovery.warning = result
                         .err()
-                        .map(|e| format!("復元記録に失敗しました ({e})"))
+                        .map(|e| {
+                            trf!(
+                                "復元記録に失敗しました ({e})",
+                                "Could not save recovery data ({e})",
+                                "恢复记录保存失败（{e}）",
+                                "복구 기록에 실패했습니다 ({e})"
+                            )
+                        })
                         .unwrap_or_default();
                     cx.notify();
                 }
@@ -615,7 +739,14 @@ impl Editor {
         self.recovery.warning = result
             .as_ref()
             .err()
-            .map(|e| format!("復元記録を更新できません ({e})"))
+            .map(|e| {
+                trf!(
+                    "復元記録を更新できません ({e})",
+                    "Cannot update recovery data ({e})",
+                    "无法更新恢复记录（{e}）",
+                    "복구 기록을 업데이트할 수 없습니다 ({e})"
+                )
+            })
             .unwrap_or_default();
         result
     }
@@ -644,7 +775,12 @@ impl Editor {
     pub(super) fn close_tab(&mut self, at: usize, cx: &mut Context<Self>) -> Result<()> {
         ensure!(
             self.draft.is_none() && !self.input.read(cx).composing(),
-            "入力を確定してください"
+            tr!(
+                "入力を確定してください",
+                "Finish composing text first",
+                "请确认输入",
+                "입력을 확정하세요"
+            )
         );
         let active = self.active;
         let last = self.tabs.len() == 1;
@@ -673,7 +809,12 @@ impl Editor {
                 self.tabs.insert(at, closing);
                 self.active = active;
                 self.schedule(cx);
-                return Err(e.context("復元記録を更新できないため閉じませんでした"));
+                return Err(e.context(tr!(
+                    "復元記録を更新できないため閉じませんでした",
+                    "Kept open because recovery data could not be updated",
+                    "无法更新恢复记录，未关闭",
+                    "복구 기록을 업데이트할 수 없어 닫지 않았습니다"
+                )));
             }
             self.recovery.recorded = true;
             self.recovery.warning.clear();

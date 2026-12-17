@@ -1,6 +1,6 @@
 //! Searches run on immutable document snapshots. Only the UI thread can commit
 //! a patch, after checking the source revision and the search scope.
-use super::{Tab, grep};
+use super::{Tab, TabTitle, grep};
 use anyhow::{Result, ensure};
 use nisaba::search::Column;
 use nisaba::{
@@ -8,6 +8,7 @@ use nisaba::{
     document::Revision,
     search::{Hit, Options, Query, ReplacementBudget},
 };
+use std::sync::Arc;
 use std::{
     ops::Range,
     path::PathBuf,
@@ -17,12 +18,31 @@ use std::{
 pub const LIMIT: usize = 2000;
 const WINDOW: usize = 8 * 1024 * 1024;
 
+// Shared by all matches in a document. Resolve the UI language when drawn.
+pub struct SearchTitle {
+    number: usize,
+    title: TabTitle,
+    dirty: bool,
+}
+
+impl std::fmt::Display for SearchTitle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} · {}{}",
+            self.number,
+            self.title,
+            if self.dirty { " ●" } else { "" }
+        )
+    }
+}
+
 #[derive(Clone)]
 pub enum Row {
     Document {
         version: Revision,
         hit: Hit,
-        name: String,
+        name: Arc<SearchTitle>,
         line: usize,
         preview: String,
     },
@@ -43,12 +63,25 @@ impl Row {
                 line,
                 preview,
                 ..
-            } => format!("{name}　{line} 行　{preview}"),
+            } => trf!(
+                "{name}　{line} 行　{preview}",
+                "{name}  Ln {line}  {preview}",
+                "{name}　第 {line} 行　{preview}",
+                "{name}　{line}행　{preview}"
+            ),
             Self::File(e) => {
                 let path = e.path.as_path();
                 #[cfg(windows)]
                 let path = dunce::simplified(path);
-                format!("{}　{} 行　{}", path.display(), e.line, e.preview)
+                trf!(
+                    "{}　{} 行　{}",
+                    "{}  Ln {}  {}",
+                    "{}　第 {} 行　{}",
+                    "{}　{}행　{}",
+                    path.display(),
+                    e.line,
+                    e.preview
+                )
             }
         }
     }
@@ -57,24 +90,92 @@ impl Row {
 #[derive(Default)]
 pub struct Matches {
     pub rows: Vec<Row>,
-    pub detail: String,
-    pub partial: bool,
+    files: Option<usize>,
+    errors: Option<(usize, String)>,
+    reading: bool,
+    skipped: bool,
+    truncated: bool,
+}
+
+impl Matches {
+    pub fn partial(&self) -> bool {
+        self.truncated || self.reading || self.skipped || self.errors.is_some()
+    }
+
+    // A language change should not re-run the search or discard its selection.
+    pub fn detail(&self) -> String {
+        let mut detail = String::new();
+        if let Some(files) = self.files {
+            detail = trf!("{} ファイル", "{} files", "{} 个文件", "파일 {}개", files);
+            if let Some((count, error)) = &self.errors {
+                detail.push_str(&trf!(
+                    "　{} 件除外　{}",
+                    "  {} skipped  {}",
+                    "　已跳过 {} 项　{}",
+                    "　{}개 제외　{}",
+                    count,
+                    error
+                ));
+            }
+            if self.truncated {
+                detail.insert_str(
+                    0,
+                    tr!(
+                        "上限到達　",
+                        "Limit reached  ",
+                        "已达到上限　",
+                        "한도 도달　"
+                    ),
+                );
+            }
+        } else {
+            if self.truncated {
+                detail.push_str(tr!(
+                    "先頭 2,000 件のみ　",
+                    "First 2,000 only  ",
+                    "仅前 2,000 项　",
+                    "처음 2,000개만 표시　"
+                ));
+            }
+            if self.reading {
+                detail.push_str(tr!(
+                    "読み込み済みの範囲のみ　",
+                    "Loaded range only  ",
+                    "仅已加载的范围　",
+                    "불러온 범위만 표시　"
+                ));
+            }
+            if self.skipped {
+                detail.push_str(tr!(
+                    "8 MiB 超で検索できない範囲あり。範囲を選択してください",
+                    "Some ranges exceed 8 MiB and were skipped. Select a range.",
+                    "部分范围超过 8 MiB，已跳过。请选择范围。",
+                    "8 MiB를 초과하는 범위는 검색에서 제외했습니다. 범위를 선택하세요"
+                ));
+            }
+        }
+        detail
+    }
 }
 
 pub struct Snapshot {
     pub version: Revision,
-    pub name: String,
+    pub name: Arc<SearchTitle>,
     pub buffer: Buffer,
     pub complete: bool,
 }
 
 impl Snapshot {
-    pub fn capture(tab: &Tab, name: String) -> Self {
+    pub fn capture(tab: &Tab, number: usize, title: TabTitle) -> Self {
         let doc = tab.file.document();
         Self {
             version: doc.revision(),
             buffer: doc.buffer().clone(),
-            name,
+            name: Arc::new(SearchTitle {
+                number,
+                title,
+                dirty: doc.dirty(),
+            }),
             complete: doc.complete(),
         }
     }
@@ -112,18 +213,10 @@ impl Job {
             } => {
                 let report = grep::run(&path, &pattern, recursive, &query, LIMIT, stop)?;
                 results.rows = report.entries.into_iter().map(Row::File).collect();
-                results.detail = format!("{} ファイル", report.files);
+                results.files = Some(report.files);
+                results.truncated = report.truncated;
                 if report.errors > 0 {
-                    results.partial = true;
-                    results.detail.push_str(&format!(
-                        "　{} 件除外　{}",
-                        report.errors,
-                        report.first_error.unwrap_or_default()
-                    ));
-                }
-                if report.truncated {
-                    results.partial = true;
-                    results.detail.insert_str(0, "上限到達　");
+                    results.errors = Some((report.errors, report.first_error.unwrap_or_default()));
                 }
             }
             Source::Docs {
@@ -150,7 +243,15 @@ impl Job {
                     }
                     let mut start = span.start;
                     loop {
-                        ensure!(!stop.load(Ordering::Relaxed), "検索を中止しました");
+                        ensure!(
+                            !stop.load(Ordering::Relaxed),
+                            tr!(
+                                "検索を中止しました",
+                                "Search canceled",
+                                "已取消搜索",
+                                "검색을 취소했습니다"
+                            )
+                        );
                         let mut end = (start + WINDOW).min(span.end);
                         while !doc.buffer.is_char_boundary(end) {
                             end -= 1;
@@ -199,19 +300,10 @@ impl Job {
                         break;
                     }
                 }
-                if results.rows.len() > LIMIT {
-                    results.rows.truncate(LIMIT);
-                    results.detail.push_str("先頭 2,000 件のみ　");
-                }
-                if reading {
-                    results.detail.push_str("読み込み済みの範囲のみ　");
-                }
-                if skipped {
-                    results
-                        .detail
-                        .push_str("8 MiB 超で検索できない範囲あり。範囲を選択してください");
-                }
-                results.partial = !results.detail.is_empty();
+                results.truncated = results.rows.len() > LIMIT;
+                results.rows.truncate(LIMIT);
+                results.reading = reading;
+                results.skipped = skipped;
             }
         }
         Ok(results)
@@ -260,7 +352,11 @@ mod tests {
             source: Source::Docs {
                 snapshots: vec![Snapshot {
                     version: doc.revision(),
-                    name: "原文".into(),
+                    name: Arc::new(SearchTitle {
+                        number: 1,
+                        title: TabTitle::File("原文".into()),
+                        dirty: false,
+                    }),
                     buffer: doc.buffer().clone(),
                     complete: doc.complete(),
                 }],
@@ -277,7 +373,7 @@ mod tests {
         let text = format!("{}\r\nabc麦\r\nabc麦", "x".repeat(WINDOW - 4));
         let doc = Document::new(text);
         let results = job(&doc, "abc麦").run(&RUN)?;
-        assert!(!results.partial);
+        assert!(!results.partial());
         assert_eq!(results.rows.len(), 2);
         for (i, row) in results.rows.iter().enumerate() {
             let Row::Document { line, hit, .. } = row else {
@@ -289,7 +385,7 @@ mod tests {
         }
         let mut whole = job(&doc, "abc.");
         whole.options.regex = true;
-        assert!(whole.run(&RUN)?.partial);
+        assert!(whole.run(&RUN)?.partial());
         Ok(())
     }
     #[test]
@@ -297,16 +393,66 @@ mod tests {
         let mut doc = Document::streaming();
         doc.receive(0, b"abc\n", false)?;
         let results = job(&doc, "missing").run(&RUN)?;
-        assert!(results.partial && results.rows.is_empty());
+        assert!(results.partial() && results.rows.is_empty());
         assert!(job(&doc, "a").run(&AtomicBool::new(true)).is_err());
         let mut d = Document::new("a".repeat(LIMIT));
-        assert!(!job(&d, "a").run(&RUN)?.partial);
+        assert!(!job(&d, "a").run(&RUN)?.partial());
         d.replace(0..0, "a")?;
         let hits = job(&d, "a").run(&RUN)?;
-        assert!(hits.partial);
+        assert!(hits.partial());
         assert_eq!(hits.rows.len(), LIMIT);
         Ok(())
     }
+    #[test]
+    fn switching_languages_only_relabels_automatic_titles() {
+        use nisaba::i18n::{Language::*, with_language};
+        let label = |title| SearchTitle {
+            number: 2,
+            title,
+            dirty: true,
+        };
+        let new = label(TabTitle::Untitled);
+        let file = label(TabTitle::File("新規メモ".into()));
+        let recovered = label(TabTitle::Recovered("原本.txt".into()));
+        with_language(Ja, || assert_eq!(new.to_string(), file.to_string()));
+        with_language(En, || {
+            assert_eq!(new.to_string(), "2 · New note ●");
+            assert_eq!(file.to_string(), "2 · 新規メモ ●");
+            assert_eq!(recovered.to_string(), "2 · Recovered · 原本.txt ●");
+        });
+    }
+
+    #[test]
+    fn search_results_relabel_without_changing_text_or_match_ranges() -> Result<()> {
+        use nisaba::i18n::{Language::*, with_language};
+        let mut doc = Document::streaming();
+        doc.receive(0, "맥\n原文".as_bytes(), false)?;
+        let hits = job(&doc, "原文").run(&RUN)?;
+        assert!(hits.partial());
+        let row = &hits.rows[0];
+        for (language, line, partial) in [
+            (Ja, "2 行", "読み込み済みの範囲のみ"),
+            (En, "Ln 2", "Loaded range only"),
+            (Zh, "第 2 行", "仅已加载的范围"),
+            (Ko, "2행", "불러온 범위만 표시"),
+        ] {
+            with_language(language, || {
+                assert_eq!(hits.detail().trim(), partial);
+                let label = row.label();
+                assert!(
+                    label.starts_with("1 · 原文")
+                        && label.contains(line)
+                        && label.ends_with("原文")
+                );
+            });
+        }
+        let Row::Document { hit, .. } = row else {
+            unreachable!()
+        };
+        assert_eq!(hit.range, 4..10);
+        Ok(())
+    }
+
     #[test]
     fn selected_unsaved_source_and_single_undo() -> Result<()> {
         let mut doc = Document::new("x\r\nx x x");

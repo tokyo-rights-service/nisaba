@@ -91,14 +91,24 @@ impl Request {
         let source = |path: &Path, hash: &str| -> Result<()> {
             ensure!(
                 path.is_absolute() && path.to_str().is_some_and(|s| !s.contains('\0')),
-                "連携には絶対パスが必要です"
+                tr!(
+                    "連携には絶対パスが必要です",
+                    "Integration requires an absolute path",
+                    "集成需要绝对路径",
+                    "연동하려면 절대 경로가 필요합니다"
+                )
             );
             ensure!(
                 hash.len() == 64
                     && hash
                         .bytes()
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
-                "原本の識別情報が不正です"
+                tr!(
+                    "原本の識別情報が不正です",
+                    "Invalid original file identifier",
+                    "原文件标识无效",
+                    "원본 파일 식별 정보가 잘못되었습니다"
+                )
             );
             Ok(())
         };
@@ -111,15 +121,33 @@ impl Request {
                         "UTF-8" | "UTF-16LE" | "UTF-16BE" | "CP932" | "EUC-JP"
                     ) && !(s.bom && matches!(s.encoding.as_str(), "CP932" | "EUC-JP"))
                         && matches!(s.delimiter, ',' | '\t'),
-                    "連携できない読込設定です"
+                    tr!(
+                        "連携できない読込設定です",
+                        "Unsupported import settings for integration",
+                        "集成不支持这些加载设置",
+                        "연동에서 지원하지 않는 읽기 설정입니다"
+                    )
                 );
                 ensure!(
                     s.header != Some(0) && s.line != Some(0) && s.column != Some(0),
-                    "連携位置は1から指定してください"
+                    tr!(
+                        "連携位置は1から指定してください",
+                        "Row and column numbers start at 1",
+                        "行号和列号从 1 开始",
+                        "행과 열 번호는 1부터 시작합니다"
+                    )
                 );
             }
             Self::Saved { path, sha256 } => {
-                ensure!(from == App::Nisaba, "保存通知の送信元が不正です");
+                ensure!(
+                    from == App::Nisaba,
+                    tr!(
+                        "保存通知の送信元が不正です",
+                        "Invalid save notification sender",
+                        "保存通知的发送方无效",
+                        "저장 알림 발신자가 올바르지 않습니다"
+                    )
+                );
                 source(path, sha256)?;
             }
             Self::Copy {
@@ -127,9 +155,22 @@ impl Request {
             } => {
                 ensure!(
                     matches!(delimiter, ',' | '\t'),
-                    "連携できない区切り文字です"
+                    tr!(
+                        "連携できない区切り文字です",
+                        "Unsupported delimiter for integration",
+                        "集成不支持此分隔符",
+                        "연동에서 지원하지 않는 구분 기호입니다"
+                    )
                 );
-                ensure!(text.len() <= COPY_LIMIT, "一時コピーは 8 MiB までです");
+                ensure!(
+                    text.len() <= COPY_LIMIT,
+                    tr!(
+                        "一時コピーは 8 MiB までです",
+                        "Temporary copies are limited to 8 MiB",
+                        "临时副本上限为 8 MiB",
+                        "임시 사본은 8 MiB까지 허용됩니다"
+                    )
+                );
             }
         }
         Ok(())
@@ -187,7 +228,15 @@ fn random() -> Result<Token> {
         }
         // BCRYPT_USE_SYSTEM_PREFERRED_RNG accepts a null algorithm handle.
         let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), 32, 2) };
-        ensure!(status == 0, "連携用の乱数を作成できません");
+        ensure!(
+            status == 0,
+            tr!(
+                "連携用の乱数を作成できません",
+                "Could not generate a random number for integration",
+                "无法生成集成所需的随机数",
+                "연동에 필요한 난수를 생성할 수 없습니다"
+            )
+        );
     }
     Ok(bytes)
 }
@@ -218,8 +267,21 @@ fn directory() -> Result<PathBuf> {
                 Some(PathBuf::from(env::var_os("HOME")?).join(".local/state"))
             }
         })
-        .context("連携用のユーザーフォルダがありません")?;
-    ensure!(base.is_absolute(), "連携には絶対パスのフォルダが必要です");
+        .context(tr!(
+            "連携用のユーザーフォルダがありません",
+            "No user folder for integration",
+            "没有用于集成的用户文件夹",
+            "연동에 필요한 사용자 폴더가 없습니다"
+        ))?;
+    ensure!(
+        base.is_absolute(),
+        tr!(
+            "連携には絶対パスのフォルダが必要です",
+            "Integration requires an absolute folder path",
+            "集成需要文件夹的绝对路径",
+            "연동하려면 폴더의 절대 경로가 필요합니다"
+        )
+    );
     prepare(&base.join("nisaba-seere-v1"))
 }
 
@@ -227,14 +289,24 @@ fn normal(path: &Path, dir: bool) -> Result<fs::Metadata> {
     let meta = path.symlink_metadata()?;
     ensure!(
         if dir { meta.is_dir() } else { meta.is_file() },
-        "連携先の種類が不正です"
+        tr!(
+            "連携先の種類が不正です",
+            "Invalid integration target type",
+            "集成目标类型无效",
+            "연동 대상 유형이 잘못되었습니다"
+        )
     );
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         ensure!(
             meta.file_attributes() & 0x400 == 0,
-            "リンクは連携に使えません"
+            tr!(
+                "リンクは連携に使えません",
+                "Links cannot be used for integration",
+                "集成不能使用链接",
+                "링크는 연동에 사용할 수 없습니다"
+            )
         );
     }
     Ok(meta)
@@ -254,7 +326,12 @@ fn prepare(path: &Path) -> Result<PathBuf> {
         use std::os::unix::fs::MetadataExt;
         ensure!(
             _meta.uid() == user() && _meta.mode() & 0o077 == 0,
-            "連携用フォルダを本人だけが利用できるようにしてください"
+            tr!(
+                "連携用フォルダを本人だけが利用できるようにしてください",
+                "Restrict access to the integration folder to your account",
+                "请将集成文件夹的访问权限限制为仅当前用户",
+                "연동 폴더에 본인만 접근할 수 있도록 설정하세요"
+            )
         );
     }
     Ok(path.canonicalize()?)
@@ -304,7 +381,12 @@ fn publish(dir: &Path, app: App, endpoint: &Endpoint) -> Result<()> {
     if path.try_exists()? {
         // After a crash a valid stale descriptor can be replaced under the
         // application lock. Never overwrite an unrelated file in its place.
-        lookup(dir, app).context("既存の連携情報を安全に更新できません")?;
+        lookup(dir, app).context(tr!(
+            "既存の連携情報を安全に更新できません",
+            "Cannot safely update the existing integration data",
+            "无法安全更新现有集成信息",
+            "기존 연동 정보를 안전하게 업데이트할 수 없습니다"
+        ))?;
         temp.persist(path)?;
     } else {
         temp.persist_noclobber(path)?;
@@ -318,7 +400,14 @@ fn lookup(dir: &Path, app: App) -> Result<Endpoint> {
     File::open(path)?.take(4096).read_to_end(&mut bytes)?;
     #[cfg(windows)]
     let bytes = protect(&bytes, false)?;
-    serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("連携先の認証情報を読めません"))
+    serde_json::from_slice(&bytes).map_err(|_| {
+        anyhow::anyhow!(tr!(
+            "連携先の認証情報を読めません",
+            "Cannot read the other app’s credentials",
+            "无法读取另一应用的身份验证信息",
+            "상대 앱의 인증 정보를 읽을 수 없습니다"
+        ))
+    })
 }
 
 #[cfg(windows)]
@@ -383,7 +472,12 @@ fn protect(input: &[u8], encrypt: bool) -> Result<Vec<u8>> {
         };
         ensure!(
             ok != 0 && !out.data.is_null(),
-            "現在のユーザーで連携先を確認できません"
+            tr!(
+                "現在のユーザーで連携先を確認できません",
+                "Cannot verify the other app for this user",
+                "当前用户无法验证另一应用",
+                "현재 사용자로 상대 앱을 확인할 수 없습니다"
+            )
         );
         let bytes = std::slice::from_raw_parts(out.data, out.size as usize).to_vec();
         LocalFree(out.data.cast());
@@ -427,7 +521,15 @@ impl Session {
         crate::bridge_hmac(&crate::bridge_hmac(&self.context, label), bytes)
     }
     fn write(&mut self, label: &[u8], bytes: &[u8], limit: usize) -> Result<()> {
-        ensure!(bytes.len() <= limit, "連携データが大きすぎます");
+        ensure!(
+            bytes.len() <= limit,
+            tr!(
+                "連携データが大きすぎます",
+                "Integration data is too large",
+                "集成数据过大",
+                "연동 데이터가 너무 큽니다"
+            )
+        );
         let tag = self.tag(label, bytes);
         self.stream.write_all(&(bytes.len() as u32).to_be_bytes())?;
         self.stream.write_all(&tag)?;
@@ -438,7 +540,15 @@ impl Session {
         let mut length = [0; 4];
         self.stream.read_exact(&mut length)?;
         let size = u32::from_be_bytes(length) as usize;
-        ensure!(size <= limit, "連携データが大きすぎます");
+        ensure!(
+            size <= limit,
+            tr!(
+                "連携データが大きすぎます",
+                "Integration data is too large",
+                "集成数据过大",
+                "연동 데이터가 너무 큽니다"
+            )
+        );
         let mut tag = [0; 32];
         self.stream.read_exact(&mut tag)?;
         let mut bytes = vec![0; size];
@@ -448,17 +558,37 @@ impl Session {
         for (a, b) in expected.into_iter().zip(tag) {
             difference |= std::hint::black_box(a ^ b);
         }
-        ensure!(difference == 0, "連携先を認証できません");
+        ensure!(
+            difference == 0,
+            tr!(
+                "連携先を認証できません",
+                "Could not authenticate the other app",
+                "无法验证另一应用的身份",
+                "상대 앱을 인증할 수 없습니다"
+            )
+        );
         Ok(bytes)
     }
     fn put(&mut self, label: &[u8], value: &impl Serialize) -> Result<()> {
-        let bytes =
-            serde_json::to_vec(value).map_err(|_| anyhow::anyhow!("連携要求を変換できません"))?;
+        let bytes = serde_json::to_vec(value).map_err(|_| {
+            anyhow::anyhow!(tr!(
+                "連携要求を変換できません",
+                "Could not encode the integration request",
+                "无法编码集成请求",
+                "연동 요청을 변환할 수 없습니다"
+            ))
+        })?;
         self.write(label, &bytes, CONTROL_LIMIT)
     }
     fn get<T: DeserializeOwned>(&mut self, label: &[u8]) -> Result<T> {
-        serde_json::from_slice(&self.read(label, CONTROL_LIMIT)?)
-            .map_err(|_| anyhow::anyhow!("連携データの形式が不正です"))
+        serde_json::from_slice(&self.read(label, CONTROL_LIMIT)?).map_err(|_| {
+            anyhow::anyhow!(tr!(
+                "連携データの形式が不正です",
+                "Invalid integration data format",
+                "集成数据格式无效",
+                "연동 데이터 형식이 잘못되었습니다"
+            ))
+        })
     }
 }
 
@@ -475,8 +605,12 @@ impl Server {
         Self::start_in(app, &directory()?)
     }
     fn start_in(app: App, dir: &Path) -> Result<Self> {
-        let guard =
-            lock(dir, app, "lock")?.context("別のウィンドウがアプリ連携を受け付けています")?;
+        let guard = lock(dir, app, "lock")?.context(tr!(
+            "別のウィンドウがアプリ連携を受け付けています",
+            "Another window is handling integration requests",
+            "其他窗口正在处理集成请求",
+            "다른 창에서 앱 연동 요청을 처리하고 있습니다"
+        ))?;
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
         let endpoint = Endpoint {
@@ -556,10 +690,24 @@ impl Worker {
             from,
             mut request,
         } = session.get(b"request")?;
-        ensure!(from == self.app.peer(), "連携元が異なります");
+        ensure!(
+            from == self.app.peer(),
+            tr!(
+                "連携元が異なります",
+                "Unexpected source app",
+                "集成请求的来源不符",
+                "연동 요청을 보낸 앱이 일치하지 않습니다"
+            )
+        );
         if let Request::Copy { text, .. } = &mut request {
-            *text = String::from_utf8(session.read(b"copy", COPY_LIMIT)?)
-                .map_err(|_| anyhow::anyhow!("一時コピーは UTF-8 が必要です"))?;
+            *text = String::from_utf8(session.read(b"copy", COPY_LIMIT)?).map_err(|_| {
+                anyhow::anyhow!(tr!(
+                    "一時コピーは UTF-8 が必要です",
+                    "Temporary copies must be UTF-8",
+                    "临时副本必须使用 UTF-8",
+                    "임시 사본은 UTF-8이어야 합니다"
+                ))
+            })?;
         }
         request.validate(from)?;
         if let Some(previous) = self.results.iter().find(|r| r.id == id) {
@@ -572,16 +720,40 @@ impl Worker {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(reply) => break reply,
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        break Reply::Failed("相手が連携を終了しました".into());
+                        break Reply::Failed(
+                            tr!(
+                                "相手が連携を終了しました",
+                                "The other app ended the connection",
+                                "另一应用已断开连接",
+                                "상대 앱이 연결을 종료했습니다"
+                            )
+                            .into(),
+                        );
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                 }
                 if self.stop.load(Ordering::Acquire) || start.elapsed() >= RESPONSE {
-                    break Reply::Attention("連携先で処理結果を確認してください".into());
+                    break Reply::Attention(
+                        tr!(
+                            "連携先で処理結果を確認してください",
+                            "Check the result in the other app",
+                            "请在另一应用中查看结果",
+                            "상대 앱에서 처리 결과를 확인하세요"
+                        )
+                        .into(),
+                    );
                 }
             }
         } else {
-            Reply::Failed("連携先が処理中です".into())
+            Reply::Failed(
+                tr!(
+                    "連携先が処理中です",
+                    "The other app is busy",
+                    "另一应用正忙",
+                    "상대 앱이 처리 중입니다"
+                )
+                .into(),
+            )
         };
         // Cache only acknowledgements. Even if the sending connection died
         // after processing, the same ID can retrieve the result exactly once.
@@ -600,14 +772,32 @@ fn exchange(endpoint: &Endpoint, request: &Envelope) -> Result<Reply> {
     let caps: Capabilities = session.get(b"capabilities")?;
     ensure!(
         caps.app == request.from.peer() && caps.protocol == PROTOCOL,
-        "連携先が対応していない形式です"
+        tr!(
+            "連携先が対応していない形式です",
+            "The other app does not support this format",
+            "另一应用不支持此格式",
+            "상대 앱에서 지원하지 않는 형식입니다"
+        )
     );
     match &request.request {
         Request::Copy { text, .. } => ensure!(
             caps.copy_limit > 0 && text.len() <= caps.copy_limit,
-            "連携先でこの一時コピーを扱えません"
+            tr!(
+                "連携先でこの一時コピーを扱えません",
+                "The other app cannot handle this temporary copy",
+                "另一应用无法处理此临时副本",
+                "상대 앱에서 이 임시 사본을 처리할 수 없습니다"
+            )
         ),
-        Request::Open(_) => ensure!(caps.open, "連携先でこの原本を開けません"),
+        Request::Open(_) => ensure!(
+            caps.open,
+            tr!(
+                "連携先でこの原本を開けません",
+                "The other app cannot open this original file",
+                "另一应用无法打开此原文件",
+                "상대 앱에서 이 원본 파일을 열 수 없습니다"
+            )
+        ),
         Request::Saved { .. } if !caps.saved => return Ok(Reply::Ignored),
         _ => {}
     }
@@ -617,7 +807,15 @@ fn exchange(endpoint: &Endpoint, request: &Envelope) -> Result<Reply> {
     }
     session.stream.set_read_timeout(Some(RESPONSE + SHORT))?;
     let response: Response = session.get(b"reply")?;
-    ensure!(response.id == request.id, "連携の応答が一致しません");
+    ensure!(
+        response.id == request.id,
+        tr!(
+            "連携の応答が一致しません",
+            "Integration response does not match the request",
+            "集成响应与请求不匹配",
+            "연동 응답이 요청과 일치하지 않습니다"
+        )
+    );
     Ok(response.result)
 }
 
@@ -648,16 +846,36 @@ pub fn validate_executable(from: App, path: &Path) -> Result<()> {
             && !path
                 .components()
                 .any(|c| matches!(c, std::path::Component::ParentDir)),
-        "相手アプリの絶対パスを選んでください"
+        tr!(
+            "相手アプリの絶対パスを選んでください",
+            "Choose the absolute path to the other app",
+            "请选择另一应用的绝对路径",
+            "상대 앱의 절대 경로를 선택하세요"
+        )
     );
-    let leaf = path.file_name().context("実行ファイル名がありません")?;
+    let leaf = path.file_name().context(tr!(
+        "実行ファイル名がありません",
+        "Missing executable name",
+        "缺少可执行文件名",
+        "실행 파일 이름이 없습니다"
+    ))?;
     ensure!(
         candidates(from.peer())
             .iter()
             .any(|n| leaf.eq_ignore_ascii_case(n)),
-        "相手アプリの実行ファイル名が違います"
+        tr!(
+            "相手アプリの実行ファイル名が違います",
+            "Unexpected executable name for the other app",
+            "另一应用的可执行文件名不符",
+            "상대 앱의 실행 파일 이름이 다릅니다"
+        )
     );
-    let parent = path.parent().context("相手のフォルダがありません")?;
+    let parent = path.parent().context(tr!(
+        "相手のフォルダがありません",
+        "Missing folder for the other app",
+        "找不到另一应用的文件夹",
+        "상대 앱의 폴더가 없습니다"
+    ))?;
     #[cfg(windows)]
     {
         let s = path
@@ -671,7 +889,12 @@ pub fn validate_executable(from: App, path: &Path) -> Result<()> {
                 || s.starts_with(r"\\?\unc\wsl$\")
                 || s.starts_with(r"\\?\unc\wsl.localhost\")
                 || (s.starts_with(r"\\?\") && s.as_bytes().get(5) == Some(&b':')),
-            "リモートの実行ファイルは起動できません"
+            tr!(
+                "リモートの実行ファイルは起動できません",
+                "Cannot launch a remote executable",
+                "无法启动远程可执行文件",
+                "원격 실행 파일을 시작할 수 없습니다"
+            )
         );
     }
     let _file = normal(path, false)?;
@@ -684,7 +907,12 @@ pub fn validate_executable(from: App, path: &Path) -> Result<()> {
                 && [&_file, &_dir]
                     .iter()
                     .all(|m| (m.uid() == user() || m.uid() == 0) && m.mode() & 0o022 == 0),
-            "実行ファイルの所有者またはアクセス権限を確認してください"
+            tr!(
+                "実行ファイルの所有者またはアクセス権限を確認してください",
+                "Check the executable’s owner and permissions",
+                "请检查可执行文件的所有者和访问权限",
+                "실행 파일의 소유자 및 접근 권한을 확인하세요"
+            )
         );
     }
     Ok(())
@@ -753,7 +981,12 @@ fn launch(from: App, path: &Path, request: &Request) -> Result<bool> {
     let mut command = Command::new(path);
     if !modern {
         let Request::Open(source) = request else {
-            bail!("旧版には一時コピーを渡せません。相手アプリを更新してください")
+            bail!(tr!(
+                "旧版には一時コピーを渡せません。相手アプリを更新してください",
+                "Older versions cannot receive temporary copies. Update the other app.",
+                "旧版无法接收临时副本。请更新另一应用。",
+                "이전 버전에는 임시 사본을 보낼 수 없습니다. 상대 앱을 업데이트하세요."
+            ))
         };
         ensure!(
             source.path.is_file()
@@ -763,17 +996,32 @@ fn launch(from: App, path: &Path, request: &Request) -> Result<bool> {
                     .is_some_and(|e| ["csv", "tsv", "txt"]
                         .iter()
                         .any(|name| e.eq_ignore_ascii_case(name))),
-            "旧版で開ける保存済みファイルを選択してください"
+            tr!(
+                "旧版で開ける保存済みファイルを選択してください",
+                "Choose a saved file that the older version can open",
+                "请选择旧版可以打开的已保存文件",
+                "이전 버전에서 열 수 있는 저장된 파일을 선택하세요"
+            )
         );
         command.arg(&source.path);
     }
     let mut child = command
-        .current_dir(path.parent().context("起動先がありません")?)
+        .current_dir(path.parent().context(tr!(
+            "起動先がありません",
+            "Missing launch folder",
+            "找不到启动目录",
+            "실행 폴더가 없습니다"
+        ))?)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .context("相手アプリを起動できません")?;
+        .context(tr!(
+            "相手アプリを起動できません",
+            "Could not start the other app",
+            "无法启动另一应用",
+            "상대 앱을 시작할 수 없습니다"
+        ))?;
     thread::spawn(move || {
         let _ = child.wait();
     });
@@ -813,8 +1061,11 @@ fn dispatch(dir: &Path, executable: Option<PathBuf>, request: Envelope) -> Resul
                 .cloned()
                 .or_else(|| discover(request.from))
                 .with_context(|| {
-                    format!(
+                    trf!(
                         "{} が見つかりません。実行ファイルを指定してください",
+                        "Could not find {}. Choose its executable.",
+                        "找不到 {}。请指定可执行文件。",
+                        "{} 앱을 찾을 수 없습니다. 실행 파일을 지정하세요.",
                         peer.name()
                     )
                 })?;
@@ -825,7 +1076,12 @@ fn dispatch(dir: &Path, executable: Option<PathBuf>, request: Envelope) -> Resul
         }
         ensure!(
             start.elapsed() < Duration::from_secs(15),
-            "相手アプリの起動を確認できませんでした"
+            tr!(
+                "相手アプリの起動を確認できませんでした",
+                "Could not confirm that the other app started",
+                "无法确认另一应用是否已启动",
+                "상대 앱의 실행 여부를 확인하지 못했습니다"
+            )
         );
         thread::sleep(Duration::from_millis(75));
     };
@@ -834,8 +1090,12 @@ fn dispatch(dir: &Path, executable: Option<PathBuf>, request: Envelope) -> Resul
     // Never relaunch or use a legacy fallback after a possibly accepted request.
     match exchange(&endpoint, &request) {
         Ok(reply) => Ok(reply),
-        Err(_) => exchange(&endpoint, &request)
-            .context("連携結果を確認できません。相手アプリの表示をご確認ください"),
+        Err(_) => exchange(&endpoint, &request).context(tr!(
+            "連携結果を確認できません。相手アプリの表示をご確認ください",
+            "Could not confirm the result. Check the other app.",
+            "无法确认集成结果。请查看另一应用。",
+            "연동 결과를 확인할 수 없습니다. 상대 앱의 화면을 확인하세요."
+        )),
     }
 }
 

@@ -7,7 +7,7 @@ mod notes;
 pub(crate) mod sidebar;
 mod splits;
 pub(super) use grid::Grid;
-pub(crate) use splits::FormatSplit;
+pub(crate) use splits::{FormatSplit, pane_minimum};
 mod macro_bar;
 mod palette;
 mod preferences_panel;
@@ -53,6 +53,17 @@ fn button(
         .child(label)
 }
 
+// Keep dialog contents at their natural height. Only the viewport shrinks,
+// so a short window still exposes the last row of actions by scrolling.
+fn scroll_card(id: &'static str, width: f32, card: Div) -> Div {
+    scrollbar::vertical(id, div().w_full().child(card.w_full()), None)
+        .w(px(width))
+        .max_w_full()
+        .max_h_full()
+        .rounded_lg()
+        .shadow_lg()
+}
+
 impl Editor {
     fn editor_panel(&self, panel: &Panel, cx: &Context<Self>) -> impl IntoElement {
         let input = self.input.read(cx);
@@ -68,11 +79,8 @@ impl Editor {
             .flex_col()
             .bg(rgb(PAPER))
             .gap_3()
-            .w(px(530.))
-            .max_w_full()
             .p_5()
-            .rounded_lg()
-            .shadow_lg();
+            .rounded_lg();
         let mut actions = div()
             .flex()
             .flex_wrap()
@@ -88,7 +96,12 @@ impl Editor {
                     .filter(|(_, t)| t.file.document().dirty());
                 let count = dirty.clone().count();
                 card = card
-                    .child(title("復旧と未保存の文書"))
+                    .child(title(tr!(
+                        "復旧と未保存の文書",
+                        "Recovery and unsaved documents",
+                        "恢复与未保存的文档",
+                        "복구 및 저장하지 않은 문서"
+                    )))
                     .child(self.recovery.status());
                 if !self.recovery.warning.is_empty() {
                     card = card.child(
@@ -98,16 +111,20 @@ impl Editor {
                     );
                 }
                 if !self.recovery.report.is_empty() {
-                    card = card.child(
-                        div()
-                            .text_sm()
-                            .p_2()
-                            .rounded_md()
-                            .bg(rgb(OAT))
-                            .child(format!("今回の起動時　{}", self.recovery.report)),
-                    );
+                    card = card.child(div().text_sm().p_2().rounded_md().bg(rgb(OAT)).child(trf!(
+                        "今回の起動時　{}",
+                        "At startup · {}",
+                        "本次启动　{}",
+                        "시작 시 · {}",
+                        self.recovery.report
+                    )));
                 }
-                card = card.child(format!("全ウィンドウの未保存文書　{count} 件"));
+                card = card.child(trf!(
+                    "全ウィンドウの未保存文書　{count} 件",
+                    "Unsaved documents across all windows · {count}",
+                    "所有窗口中未保存的文档　{count} 个",
+                    "모든 창에서 저장하지 않은 문서 {count}개"
+                ));
                 for (index, tab) in dirty {
                     let doc = tab.file.document();
                     let revision = doc.revision();
@@ -119,7 +136,13 @@ impl Editor {
                         .map(|p| p.display().to_string())
                         .unwrap_or_else(|| {
                             if tab.rescued.is_some() {
-                                "救出した内容は別名で保存してください".into()
+                                tr!(
+                                    "救出した内容は別名で保存してください",
+                                    "Save recovered content under a new name",
+                                    "请将恢复的内容另存为新文件",
+                                    "복구된 내용은 다른 이름으로 저장하세요"
+                                )
+                                .into()
                             } else {
                                 let text = doc.buffer();
                                 let mut end = text.len().min(120);
@@ -129,7 +152,12 @@ impl Editor {
                                 let preview =
                                     text.slice(0..end).map(|s| s.text()).unwrap_or_default();
                                 let first = preview.trim().lines().next().unwrap_or("");
-                                format!("保存先未指定　{first}")
+                                trf!(
+                                    "保存先未指定　{first}",
+                                    "No save location · {first}",
+                                    "未指定保存位置　{first}",
+                                    "저장 위치 미지정 · {first}"
+                                )
                             }
                         });
                     card = card.child(
@@ -156,7 +184,7 @@ impl Editor {
                 }
                 if self.recovery.enabled() {
                     card = card.child(div().text_xs().text_color(rgb(MUTED)).child(
-                        "確定済みの本文や変更、窓の状態を端末内に記録します。原本は更新しません。",
+                        tr!("確定済みの本文や変更、窓の状態を端末内に記録します。原本は更新しません。", "Records committed text, edits and window state locally. Original files stay unchanged.", "在本机记录已确认的文本、更改和窗口状态，不会修改原文件。", "확정한 본문, 변경 사항 및 창 상태를 기기에 기록합니다. 원본은 변경하지 않습니다."),
                     ));
                     if let Some(path) = placement::directory() {
                         card = card.child(
@@ -166,27 +194,58 @@ impl Editor {
                                 .child(path.join("recovery").display().to_string()),
                         );
                     }
-                    actions =
-                        actions.child(button(cx, "今すぐ記録", Command::RecordSession, false));
+                    actions = actions.child(button(
+                        cx,
+                        tr!("今すぐ記録", "Back up now", "立即记录", "지금 기록"),
+                        Command::RecordSession,
+                        false,
+                    ));
                 }
-                actions = actions.child(button(cx, "閉じる", Command::DismissPanel, true));
+                actions = actions.child(button(
+                    cx,
+                    tr!("閉じる", "Close", "关闭", "닫기"),
+                    Command::DismissPanel,
+                    true,
+                ));
             }
             Panel::Views => {
-                card = card.child(title("分割・別窓")).child(self.view_choices(cx));
-                actions = actions.child(button(cx, "閉じる", Command::DismissPanel, false));
+                card = card
+                    .child(title(tr!(
+                        "分割・別窓",
+                        "Splits & windows",
+                        "分屏与窗口",
+                        "분할 및 별도 창"
+                    )))
+                    .child(self.view_choices(cx));
+                actions = actions.child(button(
+                    cx,
+                    tr!("閉じる", "Close", "关闭", "닫기"),
+                    Command::DismissPanel,
+                    false,
+                ));
             }
             Panel::Markdown(p) => {
                 card = card
-                    .child(title("Markdown 表として貼り付け"))
+                    .child(title(tr!(
+                        "Markdown 表として貼り付け",
+                        "Paste as Markdown table",
+                        "粘贴为 Markdown 表格",
+                        "Markdown 표로 붙여넣기"
+                    )))
                     .child(notes::paste_card(p, cx));
-                actions = actions.child(button(cx, "キャンセル", Command::DismissPanel, false));
+                actions = actions.child(button(
+                    cx,
+                    tr!("キャンセル", "Cancel", "取消", "취소"),
+                    Command::DismissPanel,
+                    false,
+                ));
                 if p.converted
                     .as_ref()
                     .is_ok_and(|c| !c.has_breaks || p.breaks)
                 {
                     actions = actions.child(button(
                         cx,
-                        "貼り付け",
+                        tr!("貼り付け", "Paste", "粘贴", "붙여넣기"),
                         Command::Markdown(md::Action::Apply),
                         true,
                     ));
@@ -212,13 +271,13 @@ impl Editor {
                     marks = marks.child(button(cx, name, Command::ToggleGuides(toggle), active));
                 }
                 card = card
-                    .child(title("原文の表示設定"))
+                    .child(title(tr!("原文の表示設定", "Source view settings", "源文本显示设置", "원문 표시 설정")))
                     .child(row)
                     .child(
                         div()
                             .text_color(rgb(MUTED))
                             .text_xs()
-                            .child("空白・改行記号　　選択した項目を表示します"),
+                            .child(tr!("空白・改行記号　　選択した項目を表示します", "Show selected whitespace and line break markers", "显示选中的空白和换行标记", "선택한 공백 및 줄바꿈 기호 표시")),
                     )
                     .child(marks)
                     .child(
@@ -229,52 +288,86 @@ impl Editor {
                             .text_xs()
                             .text_color(rgb(MUTED))
                             .child(if cfg!(target_os = "macos") {
-                                "⌘＋クリックでカーソル追加　Option＋ドラッグで矩形選択　Esc で解除"
+                                tr!("⌘＋クリックでカーソル追加　Option＋ドラッグで矩形選択　Esc で解除", "⌘+click adds a cursor · Option+drag selects a rectangle · Esc clears", "⌘+单击添加光标　Option+拖动矩形选择　Esc 取消", "⌘+클릭 커서 추가　Option+드래그 사각형 선택　Esc 해제")
                             } else {
-                                "Ctrl＋クリックでカーソル追加　Alt＋ドラッグで矩形選択　Esc で解除"
+                                tr!("Ctrl＋クリックでカーソル追加　Alt＋ドラッグで矩形選択　Esc で解除", "Ctrl+click adds a cursor · Alt+drag selects a rectangle · Esc clears", "Ctrl+单击添加光标　Alt+拖动矩形选择　Esc 取消", "Ctrl+클릭 커서 추가　Alt+드래그 사각형 선택　Esc 해제")
                             }),
                     );
                 actions = actions
                     .child(button(
                         cx,
-                        "表示を初期化",
+                        tr!("表示を初期化", "Reset display", "重置显示", "표시 초기화"),
                         Command::ToggleGuides(input::Toggle::Reset),
                         false,
                     ))
                     .child(div().flex_1())
                     .child(button(
                         cx,
-                        "すべての設定",
+                        tr!("すべての設定", "All settings", "全部设置", "모든 설정"),
                         Command::Keyboard(keyboard::Action::Preferences(
                             options_panel::Action::Open,
                         )),
                         false,
                     ))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(MUTED))
-                            .child("変更は自動保存"),
-                    )
-                    .child(button(cx, "閉じる", Command::DismissPanel, true));
+                    .child(div().text_xs().text_color(rgb(MUTED)).child(tr!(
+                        "変更は自動保存",
+                        "Changes autosaved",
+                        "自动保存更改",
+                        "변경 사항 자동 저장"
+                    )))
+                    .child(button(
+                        cx,
+                        tr!("閉じる", "Close", "关闭", "닫기"),
+                        Command::DismissPanel,
+                        true,
+                    ));
             }
             Panel::Existing(rev) => {
                 card = card
-                    .child(title("nisaba に未保存の変更があります"))
+                    .child(title(tr!(
+                        "nisaba に未保存の変更があります",
+                        "nisaba has unsaved changes",
+                        "nisaba 中有未保存的更改",
+                        "nisaba에 저장하지 않은 변경 사항이 있습니다"
+                    )))
                     .child(
                         self.tabs
                             .iter()
                             .find(|t| t.file.document().same_document(*rev))
-                            .map_or_else(|| "文書が閉じられました".to_string(), Tab::title),
+                            .map_or_else(
+                                || {
+                                    tr!(
+                                        "文書が閉じられました",
+                                        "The document was closed",
+                                        "文档已关闭",
+                                        "문서가 닫혔습니다"
+                                    )
+                                    .to_string()
+                                },
+                                Tab::title,
+                            ),
                     )
-                    .child(
+                    .child(tr!(
                         "原本の再読み込みとセル移動を保留しました。編集中のタブを表示しますか？",
-                    );
+                        "Reload and cell navigation are on hold. Show the tab being edited?",
+                        "已暂停重新加载原文件和单元格跳转。要显示正在编辑的标签页吗？",
+                        "원본 다시 불러오기와 셀 이동을 보류했습니다. 편집 중인 탭을 표시할까요?"
+                    ));
                 actions = actions
-                    .child(button(cx, "キャンセル", Command::DismissPanel, false))
                     .child(button(
                         cx,
-                        "編集中のタブを表示",
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        Command::DismissPanel,
+                        false,
+                    ))
+                    .child(button(
+                        cx,
+                        tr!(
+                            "編集中のタブを表示",
+                            "Show edited tab",
+                            "显示编辑中的标签页",
+                            "편집 중인 탭 보기"
+                        ),
                         Command::Seere(seere::Action::Existing),
                         true,
                     ));
@@ -282,29 +375,48 @@ impl Editor {
             Panel::Seere(plan) => {
                 use seere::Action::*;
                 let link = |label, action, on| button(cx, label, Command::Seere(action), on);
-                card = card.child(title(if plan.selection { "選択範囲を seere にコピー" } else { "seere で開く" }))
+                card = card.child(title(if plan.selection { tr!("選択範囲を seere にコピー", "Copy selection to seere", "将选区复制到 seere", "선택 영역을 seere로 복사") } else { tr!("seere で開く", "Open in seere", "在 seere 中打开", "seere에서 열기") }))
                   .child(scrollbar::strip("seere-title",div().child(self.seere_title(cx)),26.))
                   .child(div().flex().flex_wrap().gap_2()
                     .child(link("CSV",Csv,plan.layout.csv))
                     .child(link("TSV",Tsv,!plan.layout.csv))
-                    .child(link(if plan.layout.header==0 {"見出しなし"} else {"見出しあり"},Header,plan.layout.header!=0)))
+                    .child(link(if plan.layout.header==0 {tr!("見出しなし", "No header", "无表头", "머리글 없음")} else {tr!("見出しあり", "Header", "有表头", "머리글 있음")},Header,plan.layout.header!=0)))
                   .child(div().text_sm().text_color(rgb(MUTED)).child(if plan.selection{
-                     "選択したテキストを指定の区切りで表として開きます。原本は変更しません。"
+                     tr!("選択したテキストを指定の区切りで表として開きます。原本は変更しません。", "Open the selected text as a table with this delimiter. The original stays unchanged.", "用所选分隔符将选中的文本作为表格打开，不会修改原文件。", "선택한 텍스트를 지정한 구분 기호로 표로 엽니다. 원본은 변경하지 않습니다.")
                   } else if plan.dirty {
-                     "保存すると原本を開きます。一時コピーは現在の内容を渡し、編集状態を保ちます。"
+                     tr!("保存すると原本を開きます。一時コピーは現在の内容を渡し、編集状態を保ちます。", "Save to open the original, or send a temporary copy to keep editing here.", "保存后打开原文件。也可发送临时副本并保留当前编辑状态。", "저장하면 원본을 엽니다. 임시 사본을 보내면 현재 편집 상태가 유지됩니다.")
                   } else {
-                     "指定の区切りで保存済みの原本を開きます。"
+                     tr!("指定の区切りで保存済みの原本を開きます。", "Open the saved file with the selected delimiter.", "用所选分隔符打开已保存的原文件。", "저장한 원본을 지정한 구분 기호로 엽니다.")
                   }));
-                actions = actions.child(button(cx, "キャンセル", Command::DismissPanel, false));
+                actions = actions.child(button(
+                    cx,
+                    tr!("キャンセル", "Cancel", "取消", "취소"),
+                    Command::DismissPanel,
+                    false,
+                ));
                 if plan.dirty || plan.selection {
-                    actions = actions.child(link("一時コピーを渡す", Copy, plan.selection));
+                    actions = actions.child(link(
+                        tr!(
+                            "一時コピーを渡す",
+                            "Send temp copy",
+                            "发送临时副本",
+                            "임시 사본 보내기"
+                        ),
+                        Copy,
+                        plan.selection,
+                    ));
                 }
                 if !plan.selection {
                     actions = actions.child(link(
                         if plan.dirty {
-                            "保存して開く"
+                            tr!(
+                                "保存して開く",
+                                "Save and open",
+                                "保存并打开",
+                                "저장 후 열기"
+                            )
                         } else {
-                            "原本を開く"
+                            tr!("原本を開く", "Open original", "打开原文件", "원본 열기")
                         },
                         Original,
                         true,
@@ -312,13 +424,23 @@ impl Editor {
                 }
             }
             Panel::Paste(request) => {
-                card=card.child(title("複数箇所への貼り付け"))
-                    .child(format!("コピーした内容は {} 行、選択は {} か所です。各位置にすべての行を貼り付けますか？",request.lines,input.selection_count()));
+                card=card.child(title(tr!("複数箇所への貼り付け", "Paste at multiple positions", "粘贴到多个位置", "여러 위치에 붙여넣기")))
+                    .child(trf!("コピーした内容は {} 行、選択は {} か所です。各位置にすべての行を貼り付けますか？", "Copied {} lines for {} selections. Paste all lines at each position?", "已复制 {} 行，共有 {} 个选区。要在每个位置粘贴所有行吗？", "복사한 내용은 {}줄이고 선택 영역은 {}곳입니다. 각 위치에 모든 줄을 붙여넣을까요?",request.lines,input.selection_count()));
                 actions = actions
-                    .child(button(cx, "キャンセル", Command::DismissPanel, false))
                     .child(button(
                         cx,
-                        "各位置に全文を貼り付け",
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        Command::DismissPanel,
+                        false,
+                    ))
+                    .child(button(
+                        cx,
+                        tr!(
+                            "各位置に全文を貼り付け",
+                            "Paste all at each position",
+                            "在每处粘贴全部内容",
+                            "각 위치에 모두 붙여넣기"
+                        ),
                         Command::PasteAll,
                         true,
                     ));
@@ -337,12 +459,7 @@ impl Editor {
             .flex()
             .items_center()
             .justify_center()
-            .child(
-                card.id("panel-card")
-                    .max_h_full()
-                    .overflow_y_scroll()
-                    .child(actions),
-            )
+            .child(scroll_card("panel-card", 530., card.child(actions)))
     }
 
     fn file_dialog(&self, menu: &operations::Menu, cx: &Context<Self>) -> impl IntoElement {
@@ -351,15 +468,12 @@ impl Editor {
         let action =
             |label: &'static str, cmd, active| button(cx, label, Command::Files(cmd), active);
         let mut panel = div()
-            .w(px(490.))
-            .max_w_full()
             .flex()
             .flex_col()
             .gap_3()
             .p_5()
             .bg(rgb(PAPER))
             .rounded_lg()
-            .shadow_lg()
             .child(scrollbar::strip(
                 "file-name",
                 div()
@@ -376,24 +490,49 @@ impl Editor {
                     .child(menu.path.display().to_string()),
             );
         if menu.busy {
-            panel = panel.child("処理中…");
+            panel = panel.child(tr!("処理中…", "Working…", "处理中…", "처리 중…"));
         } else if let Some(op) = menu.operation {
             let label = match op {
-                NewFile => "ファイルを作成",
-                NewFolder => "フォルダを作成",
-                Duplicate => "複製",
-                Rename => "名前を変更",
-                Trash => "ごみ箱に移動",
-                Browse => "場所を開く",
+                NewFile => tr!("ファイルを作成", "Create file", "创建文件", "파일 만들기"),
+                NewFolder => tr!(
+                    "フォルダを作成",
+                    "Create folder",
+                    "创建文件夹",
+                    "폴더 만들기"
+                ),
+                Duplicate => tr!("複製", "Duplicate", "创建副本", "복제"),
+                Rename => tr!("名前を変更", "Rename", "重命名", "이름 바꾸기"),
+                Trash => tr!(
+                    "ごみ箱に移動",
+                    "Move to trash",
+                    "移至回收站",
+                    "휴지통으로 이동"
+                ),
+                Browse => tr!("場所を開く", "Open location", "打开所在位置", "위치 열기"),
             };
             if op == Duplicate {
-                panel = panel.child("保存済みの内容を同じフォルダに複製します。");
+                panel = panel.child(tr!(
+                    "保存済みの内容を同じフォルダに複製します。",
+                    "Duplicate the saved file in the same folder.",
+                    "在同一文件夹中复制已保存的内容。",
+                    "저장한 내용을 같은 폴더에 복제합니다."
+                ));
             }
             if op == Trash {
                 panel = panel.child(if menu.dir {
-                    "配下の項目を含め、ごみ箱に移動しますか？"
+                    tr!(
+                        "配下の項目を含め、ごみ箱に移動しますか？",
+                        "Move this folder and its contents to the trash?",
+                        "将此文件夹及其内容移至回收站？",
+                        "하위 항목을 포함해 휴지통으로 이동할까요?"
+                    )
                 } else {
-                    "ごみ箱に移動しますか？"
+                    tr!(
+                        "ごみ箱に移動しますか？",
+                        "Move to the trash?",
+                        "移至回收站？",
+                        "휴지통으로 이동할까요?"
+                    )
                 });
             }
             let mut blocked = false;
@@ -408,14 +547,27 @@ impl Editor {
                 if !tabs.is_empty() {
                     blocked = op == Trash;
                     let dirty = tabs.iter().filter(|t| t.file.document().dirty()).count();
-                    panel = panel.child(div().text_color(rgb(BROWN)).child(format!(
+                    panel = panel.child(div().text_color(rgb(BROWN)).child(trf!(
                         "対象のタブ {} 件（未保存 {} 件）　{}",
+                        "Affected tabs · {} ({} unsaved) · {}",
+                        "涉及 {} 个标签页（{} 个未保存）　{}",
+                        "관련 탭 {}개 (미저장 {}개) · {}",
                         tabs.len(),
                         dirty,
                         if op == Trash {
-                            "先に閉じてください"
+                            tr!(
+                                "先に閉じてください",
+                                "Close them first",
+                                "请先关闭",
+                                "먼저 닫으세요"
+                            )
                         } else {
-                            "変更後も編集を継続できます"
+                            tr!(
+                                "変更後も編集を継続できます",
+                                "You can continue editing",
+                                "更改后可继续编辑",
+                                "변경 후에도 편집할 수 있습니다"
+                            )
                         }
                     )));
                 }
@@ -436,31 +588,67 @@ impl Editor {
                     .justify_end()
                     .flex_wrap()
                     .gap_2()
-                    .child(action("キャンセル", Cancel, false))
+                    .child(action(
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        Cancel,
+                        false,
+                    ))
                     .when(!blocked, |d| d.child(action(label, Confirm, true))),
             );
         } else {
             let mut items = div().flex().flex_wrap().gap_2();
             if menu.dir {
                 items = items
-                    .child(action("新規ファイル", Choose(NewFile), true))
-                    .child(action("新規フォルダ", Choose(NewFolder), false));
+                    .child(action(
+                        tr!("新規ファイル", "New file", "新建文件", "새 파일"),
+                        Choose(NewFile),
+                        true,
+                    ))
+                    .child(action(
+                        tr!("新規フォルダ", "New folder", "新建文件夹", "새 폴더"),
+                        Choose(NewFolder),
+                        false,
+                    ));
             } else {
-                items = items.child(action("複製", Choose(Duplicate), false));
+                items = items.child(action(
+                    tr!("複製", "Duplicate", "创建副本", "복제"),
+                    Choose(Duplicate),
+                    false,
+                ));
             }
             items = items
-                .child(action("名前変更", Choose(Rename), false))
-                .child(action("場所を開く", Choose(Browse), false))
-                .child(action("フルパスをコピー", CopyPath, false))
-                .child(action("ごみ箱へ…", Choose(Trash), false));
+                .child(action(
+                    tr!("名前変更", "Rename", "重命名", "이름 변경"),
+                    Choose(Rename),
+                    false,
+                ))
+                .child(action(
+                    tr!("場所を開く", "Open location", "打开所在位置", "위치 열기"),
+                    Choose(Browse),
+                    false,
+                ))
+                .child(action(
+                    tr!(
+                        "フルパスをコピー",
+                        "Copy full path",
+                        "复制完整路径",
+                        "전체 경로 복사"
+                    ),
+                    CopyPath,
+                    false,
+                ))
+                .child(action(
+                    tr!("ごみ箱へ…", "Move to trash…", "移至回收站…", "휴지통으로…"),
+                    Choose(Trash),
+                    false,
+                ));
             panel = panel
                 .child(items)
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .child(action("キャンセル", Cancel, false)),
-                );
+                .child(div().flex().justify_end().child(action(
+                    tr!("キャンセル", "Cancel", "取消", "취소"),
+                    Cancel,
+                    false,
+                )));
         }
         if !self.notice.is_empty() {
             panel = panel.child(div().text_color(rgb(BROWN)).child(self.notice.clone()));
@@ -474,7 +662,7 @@ impl Editor {
             .flex()
             .items_center()
             .justify_center()
-            .child(panel.id("file-card").max_h_full().overflow_y_scroll())
+            .child(scroll_card("file-card", 490., panel))
     }
 
     fn top(&self, cx: &Context<Self>) -> Div {
@@ -498,13 +686,25 @@ impl Editor {
                     .enumerate()
                     .find(|(_, t)| t.file.document().revision() == revision)
                 else {
-                    return line.child(button(cx, "戻る", Command::CancelQuit, true));
+                    return line.child(button(
+                        cx,
+                        tr!("戻る", "Back", "返回", "뒤로"),
+                        Command::CancelQuit,
+                        true,
+                    ));
                 };
                 let title = tab.file.path().map_or_else(
                     || tab.title(),
                     |p| workspace::tab_label(p, visible().filter_map(|t| t.file.path())),
                 );
-                let text = format!("未保存  ・  {}  {}", index + 1, title);
+                let text = trf!(
+                    "未保存  ・  {}  {}",
+                    "Unsaved · {}  {}",
+                    "未保存 · {}  {}",
+                    "미저장 · {}  {}",
+                    index + 1,
+                    title
+                );
                 return line
                     .child(
                         scrollbar::horizontal(
@@ -522,37 +722,92 @@ impl Editor {
                     .child(button(
                         cx,
                         if self.recovery.protected() {
-                            "今回の変更を破棄して閉じる"
+                            tr!(
+                                "今回の変更を破棄して閉じる",
+                                "Discard recent edits and close",
+                                "放弃本次更改并关闭",
+                                "이번 변경 사항을 버리고 닫기"
+                            )
                         } else {
-                            "破棄して閉じる"
+                            tr!(
+                                "破棄して閉じる",
+                                "Discard and close",
+                                "放弃并关闭",
+                                "버리고 닫기"
+                            )
                         },
                         Command::DiscardTab(revision),
                         false,
                     ))
-                    .child(button(cx, "戻る", Command::CancelQuit, true));
+                    .child(button(
+                        cx,
+                        tr!("戻る", "Back", "返回", "뒤로"),
+                        Command::CancelQuit,
+                        true,
+                    ));
             }
             let keep = self.recovery.enabled();
-            line = line.child("作業を終了しますか？");
+            line = line.child(tr!(
+                "作業を終了しますか？",
+                "Quit nisaba?",
+                "退出 nisaba？",
+                "작업을 종료할까요?"
+            ));
             if keep {
-                line = line.child(button(cx, "作業を残して終了", Command::KeepAndQuit, true));
+                line = line.child(button(
+                    cx,
+                    tr!(
+                        "作業を残して終了",
+                        "Keep work and quit",
+                        "保留工作并退出",
+                        "작업 유지 후 종료"
+                    ),
+                    Command::KeepAndQuit,
+                    true,
+                ));
             }
             return line
                 .child(button(
                     cx,
                     if self.recovery.protected() {
-                        "今回の変更を破棄して終了"
+                        tr!(
+                            "今回の変更を破棄して終了",
+                            "Discard recent edits and quit",
+                            "放弃本次更改并退出",
+                            "이번 변경 사항을 버리고 종료"
+                        )
                     } else {
-                        "すべて破棄して終了"
+                        tr!(
+                            "すべて破棄して終了",
+                            "Discard all and quit",
+                            "全部放弃并退出",
+                            "모두 버리고 종료"
+                        )
                     },
                     Command::DiscardAndQuit,
                     false,
                 ))
-                .child(button(cx, "戻る", Command::CancelQuit, !keep));
+                .child(button(
+                    cx,
+                    tr!("戻る", "Back", "返回", "뒤로"),
+                    Command::CancelQuit,
+                    !keep,
+                ));
         }
         if let Some(draft) = &self.draft {
             return line
-                .child(button(cx, "適用", Command::Apply, true))
-                .child(button(cx, "キャンセル", Command::Cancel, false))
+                .child(button(
+                    cx,
+                    tr!("適用", "Apply", "应用", "적용"),
+                    Command::Apply,
+                    true,
+                ))
+                .child(button(
+                    cx,
+                    tr!("キャンセル", "Cancel", "取消", "취소"),
+                    Command::Cancel,
+                    false,
+                ))
                 .child(
                     scrollbar::horizontal(
                         "draft-label",
@@ -595,7 +850,11 @@ impl Editor {
             &self.filter,
             "",
             self.input.read(cx).settings().options.neutral,
-            chrome::hint(self, "folder.add", "フォルダを追加"),
+            chrome::hint(
+                self,
+                "folder.add",
+                tr!("フォルダを追加", "Add folder", "添加文件夹", "폴더 추가"),
+            ),
             cx,
         )
     }
@@ -699,7 +958,7 @@ impl Editor {
         }
     }
 
-    fn format_tools(&self, d: Div, cx: &Context<Self>) -> Div {
+    fn editor_column(&self, d: Div, content: Div, cx: &Context<Self>) -> Div {
         d.when(self.draft.is_some() || !self.retry.is_empty(), |d| {
             d.child(self.modes(cx))
         })
@@ -717,6 +976,29 @@ impl Editor {
         .when(
             self.tab().mode == Mode::Markdown && !self.preview_only(),
             |d| d.child(self.markdown_tools(cx)),
+        )
+        .when(self.macros.visible, |d| {
+            d.child(scrollbar::vertical(
+                "macro-scroll",
+                div().w_full().child(self.macro_bar(cx)),
+                None,
+            ))
+        })
+        .when(self.find.visible, |d| {
+            d.child(scrollbar::vertical(
+                "find-scroll",
+                div().w_full().child(self.find_bar(cx)),
+                None,
+            ))
+        })
+        // Share the shrinkage with the tools when both are open or the
+        // window is short. A zero flex basis would collapse the editor first.
+        .child(content.when(self.find.visible || self.macros.visible, |d| {
+            d.flex_basis(px(150.))
+        }))
+        .when(
+            self.find.visible && (self.find.expanded || self.find.history_visible),
+            |d| d.child(self.find_results(cx)),
         )
     }
 
@@ -788,8 +1070,18 @@ impl Editor {
             column = column.child(
                 bar()
                     .bg(rgb(OAT))
-                    .child(button(cx, "適用", Command::Apply, true))
-                    .child(button(cx, "キャンセル", Command::Cancel, false))
+                    .child(button(
+                        cx,
+                        tr!("適用", "Apply", "应用", "적용"),
+                        Command::Apply,
+                        true,
+                    ))
+                    .child(button(
+                        cx,
+                        tr!("キャンセル", "Cancel", "取消", "취소"),
+                        Command::Cancel,
+                        false,
+                    ))
                     .child(
                         scrollbar::horizontal(
                             "draft-label",
@@ -803,14 +1095,7 @@ impl Editor {
                     ),
             );
         }
-        self.format_tools(column, cx)
-            .when(self.macros.visible, |d| d.child(self.macro_bar(cx)))
-            .when(self.find.visible, |d| d.child(self.find_bar(cx)))
-            .child(content)
-            .when(
-                self.find.visible && (self.find.expanded || self.find.history_visible),
-                |d| d.child(self.find_results(cx)),
-            )
+        self.editor_column(column, content, cx)
             .when_some(self.keyboard.page, |d, p| {
                 if p == keyboard::Page::Preferences {
                     d.child(self.preferences_panel(win, cx))
@@ -819,13 +1104,16 @@ impl Editor {
                 }
             })
             .when(!self.notice.is_empty(), |d| {
-                d.child(
+                d.child(scrollbar::vertical(
+                    "window-notice",
                     div()
+                        .w_full()
                         .px_3()
                         .text_xs()
                         .text_color(rgb(BROWN))
                         .child(self.notice.clone()),
-                )
+                    None,
+                ))
             })
             .when_some(self.panel.as_ref(), |d, p| {
                 d.child(self.editor_panel(p, cx))
@@ -870,9 +1158,19 @@ impl Editor {
                 return self.json_field(line, n, *kind, cx);
             }
             return line.child(if cfg!(target_os = "macos") {
-                "セルの内容を編集　·　⌘ Enter で適用　Esc で取消"
+                tr!(
+                    "セルの内容を編集　·　⌘ Enter で適用　Esc で取消",
+                    "Edit cell · ⌘ Enter to apply · Esc to cancel",
+                    "编辑单元格　·　⌘ Enter 应用　Esc 取消",
+                    "셀 편집 · ⌘ Enter 적용　Esc 취소"
+                )
             } else {
-                "セルの内容を編集　·　Ctrl+Enter で適用　Esc で取消"
+                tr!(
+                    "セルの内容を編集　·　Ctrl+Enter で適用　Esc で取消",
+                    "Edit cell · Ctrl+Enter to apply · Esc to cancel",
+                    "编辑单元格　·　Ctrl+Enter 应用　Esc 取消",
+                    "셀 편집 · Ctrl+Enter 적용　Esc 취소"
+                )
             });
         }
         if let Some(path) = self.retry.front() {
@@ -882,8 +1180,11 @@ impl Editor {
                     .min_w(px(100.))
                     .flex_grow_1()
                     .flex_shrink_0()
-                    .child(format!(
+                    .child(trf!(
                         "{}　文字コード指定（残り{}件）",
+                        "{} · Encoding ({} left)",
+                        "{}　指定编码（剩余 {} 个）",
+                        "{} · 인코딩 지정 ({}개 남음)",
                         label,
                         self.retry.len()
                     )),
@@ -898,7 +1199,12 @@ impl Editor {
             ] {
                 line = line.child(button(cx, ch.name(), Command::Retry(ch), false))
             }
-            return line.child(button(cx, "取消", Command::Dismiss, false));
+            return line.child(button(
+                cx,
+                tr!("取消", "Cancel", "取消", "취소"),
+                Command::Dismiss,
+                false,
+            ));
         }
         line
     }
@@ -915,6 +1221,7 @@ impl Editor {
 
 impl Render for Editor {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_language(win, cx);
         let options = &self.input.read(cx).settings().options;
         theme::activate(
             options.neutral,
@@ -947,7 +1254,12 @@ impl Render for Editor {
             .split()
             .filter(|s| !s.below)
             .map_or(1., |s| f32::from(s.percent) / 100.);
-        let mut content = self.edit_content(width * ratio, cx);
+        let stack_gutter = if self.draft.is_none() && self.split().is_some_and(|s| s.below) {
+            scrollbar::THICKNESS
+        } else {
+            0.
+        };
+        let mut content = self.edit_content(width * ratio - stack_gutter, cx);
         let secondary = self.views.side_focused(win, cx) && self.draft.is_none();
         if self.draft.is_none() && self.views.side().is_some() {
             if (secondary || self.input.read(cx).focused(win))
@@ -976,7 +1288,13 @@ impl Render for Editor {
             self.input.read(cx)
         };
         let position = if self.draft.is_some() {
-            format!("{} 文字", input.text().graphemes(true).count())
+            trf!(
+                "{} 文字",
+                "{} chars",
+                "{} 个字符",
+                "{}자",
+                input.text().graphemes(true).count()
+            )
         } else {
             input.status()
         };
@@ -1017,10 +1335,20 @@ impl Render for Editor {
                 }))
             })
             .when(self.draft.is_none(), |d| {
-                d.child(button(cx, "表示設定", Command::Display, false))
+                d.child(button(
+                    cx,
+                    tr!("表示設定", "Display", "显示设置", "표시 설정"),
+                    Command::Display,
+                    false,
+                ))
             })
             .when(self.draft.is_none() && self.confirm.is_none(), |d| {
-                d.child(button(cx, "復旧", Command::Recovery, false))
+                d.child(button(
+                    cx,
+                    tr!("復旧", "Recovery", "恢复", "복구"),
+                    Command::Recovery,
+                    false,
+                ))
             })
             .when(!self.recovery.warning.is_empty(), |s| {
                 s.child(
@@ -1043,8 +1371,11 @@ impl Render for Editor {
                             } else {
                                 self.tab().visible()
                             };
-                            format!(
+                            trf!(
                                 "表示範囲 {}–{} B ／ 既読本文 {} B",
+                                "Viewing {}–{} B / Loaded {} B",
+                                "显示 {}–{} B ／ 已读正文 {} B",
+                                "표시 범위 {}–{} B / 읽은 본문 {} B",
                                 range.start,
                                 range.end,
                                 file.document().buffer().len()
@@ -1068,13 +1399,7 @@ impl Render for Editor {
             .bg(rgb(PAPER))
             .text_color(rgb(0x352f27))
             .text_sm()
-            .font_family(if cfg!(target_os = "windows") {
-                "Yu Gothic UI"
-            } else if cfg!(target_os = "macos") {
-                "Hiragino Sans"
-            } else {
-                "IPAGothic"
-            })
+            .font_family(crate::language::family())
             .id("editor")
             .on_drop(cx.listener(|s, paths: &ExternalPaths, win, cx| {
                 if s.ready_to_open(cx).is_err() {
@@ -1178,15 +1503,7 @@ impl Render for Editor {
                             .min_w_0()
                             .h_full()
                             .child(self.tabs(&bars, cx))
-                            .map(|d| self.format_tools(d, cx))
-                            .when(self.macros.visible, |d| d.child(self.macro_bar(cx)))
-                            .when(self.find.visible, |d| d.child(self.find_bar(cx)))
-                            .child(content)
-                            .when(
-                                self.find.visible
-                                    && (self.find.expanded || self.find.history_visible),
-                                |d| d.child(self.find_results(cx)),
-                            ),
+                            .map(|d| self.editor_column(d, content, cx)),
                     ),
             )
             .child(scrollbar::strip("footer", footer, 32.))

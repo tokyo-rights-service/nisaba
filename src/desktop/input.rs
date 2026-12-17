@@ -8,7 +8,9 @@ pub use markup::Scrolled;
 pub use mirror::mirror_selection;
 mod multi;
 mod selection;
+mod vertical;
 use selection::{Drag, adjacent};
+use vertical::Vertical;
 
 #[derive(Clone)]
 pub struct PasteRequest {
@@ -18,7 +20,7 @@ pub struct PasteRequest {
 }
 impl EventEmitter<PasteRequest> for Input {}
 
-use crate::theme::rgb;
+use crate::{scrollbar::THICKNESS, theme::rgb};
 use gpui::{
     Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementInputHandler,
     EntityInputHandler, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -32,6 +34,11 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 use nisaba::macros::{Motion, Step, Tabs};
+
+struct Scrollbars {
+    horizontal: Option<(gpui::Hitbox, Bar)>,
+    vertical: Option<(gpui::Hitbox, Vertical)>,
+}
 
 pub enum Recorded {
     Command(Step),
@@ -405,7 +412,8 @@ pub struct Input {
     visible: Vec<Line>,
     height: Pixels,
     scroll: Point<Pixels>,
-    thumb_grab: Grab,
+    horizontal_grab: Grab,
+    vertical_grab: Grab,
     reveal: bool,
     dragging: Option<Drag>,
     space: Pixels,
@@ -434,7 +442,8 @@ impl Input {
             visible: Vec::new(),
             height: px(24.),
             scroll: Point::default(),
-            thumb_grab: Grab::default(),
+            horizontal_grab: Grab::default(),
+            vertical_grab: Grab::default(),
             reveal: true,
             dragging: None,
             space: px(7.),
@@ -466,7 +475,8 @@ impl Input {
         }
         self.visible.clear();
         self.dragging = None;
-        self.thumb_grab.set(None);
+        self.horizontal_grab.set(None);
+        self.vertical_grab.set(None);
         self.reveal = true;
         self.goal_x = None;
         self.record_goal = None;
@@ -582,7 +592,8 @@ impl Input {
         cx.notify();
     }
     fn invalidate(&mut self, cx: &mut Context<Self>) {
-        self.thumb_grab.set(None);
+        self.horizontal_grab.set(None);
+        self.vertical_grab.set(None);
         self.matches.clear();
         self.measure(cx);
         (self.rows, self.wraps) = lines(&self.draft.text, self.wraps.tabs);
@@ -914,7 +925,7 @@ impl Input {
         cx.stop_propagation();
     }
 
-    fn layout(&mut self, bounds: Bounds<Pixels>, w: &mut Window) -> Option<(Bar, gpui::Hitbox)> {
+    fn layout(&mut self, bounds: Bounds<Pixels>, w: &mut Window) -> Scrollbars {
         let mut body = self.guides.body(bounds);
         // Mouse and keyboard callbacks run outside GPUI's text style stack.
         let style = w.text_style();
@@ -928,35 +939,45 @@ impl Input {
             .max(px(1.));
         let height = w.line_height().max(px(1.));
         self.height = height;
-        let bar = if self.measure_chunks(w) {
-            self.layout_chunks(body, w)
+        let (horizontal, vertical) = if self.measure_chunks(w) {
+            (self.layout_chunks(body, w), None)
         } else {
             self.layout_rows(body, w)
         };
         self.reveal = false;
-        if bar.is_none() {
-            self.thumb_grab.set(None);
+        if horizontal.is_none() {
+            self.horizontal_grab.set(None);
             if self.single_line {
                 body.origin.y += px(3.);
             }
         }
+        if vertical.is_none() {
+            self.vertical_grab.set(None);
+        }
         self.body = Some(body);
-        bar.map(|bar| {
-            let hitbox = w.insert_hitbox(bar.track, gpui::HitboxBehavior::BlockMouseExceptScroll);
-            (bar, hitbox)
-        })
+        let mut hit = |track| w.insert_hitbox(track, gpui::HitboxBehavior::BlockMouseExceptScroll);
+        Scrollbars {
+            horizontal: horizontal.map(|bar| (hit(bar.track), bar)),
+            vertical: vertical.map(|bar| (hit(bar.track), bar)),
+        }
     }
 
-    fn layout_rows(&mut self, body: Bounds<Pixels>, w: &Window) -> Option<Bar> {
+    fn layout_rows(&mut self, body: Bounds<Pixels>, w: &Window) -> (Option<Bar>, Option<Vertical>) {
         let height = self.height;
         let row = self.cursor_row();
-        let max_y = (height * self.rows.len() - body.size.height).max(px(0.));
-        if self.reveal {
-            let top = height * row;
-            self.scroll.y = self.scroll.y.min(top).max(top + height - body.size.height);
-        }
-        self.scroll.y = self.scroll.y.clamp(px(0.), max_y);
-        let first = (self.scroll.y / height).floor() as usize;
+        let vertical = if self.single_line {
+            self.scroll.y = px(0.);
+            None
+        } else {
+            Vertical::layout(
+                body,
+                height,
+                self.rows.len(),
+                &mut self.scroll.y,
+                self.reveal.then_some(row),
+            )
+        };
+        let first = ((self.scroll.y / height).floor() as usize).min(self.rows.len() - 1);
         let count = (body.size.height / height).ceil() as usize + 1;
         self.visible = self
             .rows
@@ -971,7 +992,10 @@ impl Input {
             .filter(|_| self.reveal)
             .map(|line| line.x(self.draft.head));
         let content = self.content_width(first, w);
-        Bar::layout(body, content, &mut self.scroll.x, caret)
+        (
+            Bar::layout(body, content, &mut self.scroll.x, caret),
+            vertical,
+        )
     }
 
     fn paint_text(&mut self, bounds: Bounds<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
@@ -1084,15 +1108,18 @@ impl Render for Input {
                 d.text_size(px(self.font_size as f32))
                     .when_some(self.family.clone(), |d, name| d.font_family(name))
             })
-            // Reserve the bottom padding for the track. Its appearance never
-            // changes which rows are visible, even at the end of the document.
-            .when(self.single_line, |d| d.px(px(4.)).pt(px(1.)).pb(px(7.)))
+            // The tracks occupy the bottom and right padding. They never
+            // cover the final glyph or row, or resize one another.
+            .when(self.single_line, |d| {
+                d.px(px(4.)).pt(px(1.)).pb(px(THICKNESS))
+            })
             .when(!self.single_line, |d| {
                 if self.guides.enabled() {
-                    d.p(px(6.)).pb(px(7.))
+                    d.p(px(6.)).pb(px(THICKNESS))
                 } else {
                     d.p(px(14.))
                 }
+                .pr(px(THICKNESS))
             })
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
@@ -1115,14 +1142,8 @@ impl Render for Input {
                     this.scroll.x -= delta.y;
                 } else {
                     this.scroll.x -= delta.x;
-                    this.scroll.y -= delta.y;
-                    if delta.y != px(0.) && this.height > px(0.) && !this.rows.is_empty() {
-                        let visible = this
-                            .body
-                            .map_or(1, |b| (b.size.height / this.height).floor() as usize);
-                        let row = ((this.scroll.y / this.height).floor() as usize)
-                            .min(this.rows.len().saturating_sub(visible.max(1)));
-                        cx.emit(Scrolled(this.rows[row].start));
+                    if delta.y != px(0.) {
+                        this.scroll_vertical(this.scroll.y - delta.y, cx);
                     }
                 }
                 this.reveal = false;
@@ -1132,7 +1153,7 @@ impl Render for Input {
             .child(
                 canvas(
                     move |bounds, window, cx| layout.update(cx, |s, _| s.layout(bounds, window)),
-                    move |bounds, bar, window, cx| {
+                    move |bounds, bars, window, cx| {
                         window.handle_input(
                             &focus,
                             ElementInputHandler::new(bounds, input.clone()),
@@ -1146,8 +1167,11 @@ impl Render for Input {
                             window.with_content_mask(Some(ContentMask { bounds }), |w| {
                                 s.paint_guides(bounds, body, w, cx)
                             });
-                            if let Some((bar, hitbox)) = bar {
-                                bar.paint(hitbox, s.thumb_grab.clone(), window, cx);
+                            if let Some((hitbox, bar)) = bars.horizontal {
+                                bar.paint(hitbox, s.horizontal_grab.clone(), window, cx);
+                            }
+                            if let Some((hitbox, bar)) = bars.vertical {
+                                bar.paint(hitbox, s.vertical_grab.clone(), window, cx);
                             }
                         });
                     },

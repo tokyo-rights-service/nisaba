@@ -157,7 +157,7 @@ impl Editor {
         let tab = &self.tabs[index];
         let mut labels = vec![];
         if !tab.views.hidden {
-            labels.push("主画面".to_string());
+            labels.push(tr!("主画面", "Main window", "主窗口", "기본 창").to_string());
         }
         for (n, g) in self.views.groups.iter().enumerate() {
             if g.items.iter().any(|item| {
@@ -165,7 +165,13 @@ impl Editor {
                     .peer(&item.input)
                     .is_some_and(|p| tab.file.document().same_document(p.revision))
             }) {
-                labels.push(format!("別窓 {}", n + 1));
+                labels.push(trf!(
+                    "別窓 {}",
+                    "Separate window {}",
+                    "独立窗口 {}",
+                    "별도 창 {}",
+                    n + 1
+                ));
             }
         }
         labels.join("・")
@@ -432,9 +438,22 @@ impl Editor {
         self.ready_to_close(cx)?;
         ensure!(
             !self.macros.recording && self.confirm.is_none(),
-            "主画面の操作を完了してください"
+            tr!(
+                "主画面の操作を完了してください",
+                "Finish the action in the main window",
+                "请完成主窗口中的操作",
+                "기본 창에서 작업을 완료하세요"
+            )
         );
-        ensure!(self.views.group(id).is_some(), "窓が閉じられました");
+        ensure!(
+            self.views.group(id).is_some(),
+            tr!(
+                "窓が閉じられました",
+                "Window closed",
+                "窗口已关闭",
+                "창이 닫혔습니다"
+            )
+        );
         let index = if let Some(path) = path {
             self.load_document(path, None, true, cx)?
         } else {
@@ -546,7 +565,13 @@ impl Editor {
                         }
                     }
                     self.tabs[i].views.hidden = false;
-                    self.notice = format!("{} を主画面に残しました", self.tabs[i].title());
+                    self.notice = trf!(
+                        "{} を主画面に残しました",
+                        "Kept {} in the main window",
+                        "已将 {} 保留在主窗口",
+                        "기본 창에 {} 유지",
+                        self.tabs[i].title()
+                    );
                 } else {
                     self.tabs.remove(i);
                     if i < self.active {

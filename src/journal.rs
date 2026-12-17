@@ -54,7 +54,12 @@ impl Journal {
         builder.create(dir)?;
         ensure!(
             fs::symlink_metadata(dir)?.is_dir(),
-            "復元先が専用ディレクトリではありません"
+            tr!(
+                "復元先が専用ディレクトリではありません",
+                "Recovery requires a dedicated directory",
+                "恢复需要专用目录",
+                "복구 전용 폴더가 필요합니다"
+            )
         );
         #[cfg(unix)]
         {
@@ -67,7 +72,12 @@ impl Journal {
             .create(true)
             .truncate(false)
             .open(dir.join("session.lock"))?;
-        lock.try_lock().context("復元先を排他ロックできません")?;
+        lock.try_lock().context(tr!(
+            "復元先を排他ロックできません",
+            "Cannot lock the recovery directory for exclusive access",
+            "无法独占锁定恢复目录",
+            "복구 폴더를 독점 잠금할 수 없습니다"
+        ))?;
         Ok(Self {
             dir: dir.to_owned(),
             _lock: lock,
@@ -100,7 +110,12 @@ impl Journal {
     fn writable(&self) -> Result<()> {
         ensure!(
             self.protection().is_none(),
-            "隔離できなかった復元記録を保護しています"
+            tr!(
+                "隔離できなかった復元記録を保護しています",
+                "Protecting recovery data that could not be isolated",
+                "正在保护无法隔离的恢复记录",
+                "격리하지 못한 복구 기록을 보호하고 있습니다"
+            )
         );
         Ok(())
     }
@@ -112,14 +127,26 @@ impl Journal {
         let name = format!("damaged-{}.v1", std::str::from_utf8(&id)?);
         let destination = self.dir.join(name);
         if destination.try_exists()? {
-            ensure!(fs::read(&destination)? == row, "隔離記録の内容が異なります");
+            ensure!(
+                fs::read(&destination)? == row,
+                tr!(
+                    "隔離記録の内容が異なります",
+                    "Isolated recovery data does not match",
+                    "隔离的恢复记录内容不匹配",
+                    "격리된 복구 기록의 내용이 다릅니다"
+                )
+            );
             return Ok(());
         }
         let mut next = NamedTempFile::new_in(&self.dir)?;
         next.write_all(row)?;
         next.as_file().sync_all()?;
-        next.persist_noclobber(destination)
-            .context("破損した復元記録を隔離できません")?;
+        next.persist_noclobber(destination).context(tr!(
+            "破損した復元記録を隔離できません",
+            "Cannot isolate damaged recovery data",
+            "无法隔离受损的恢复记录",
+            "손상된 복구 기록을 격리할 수 없습니다"
+        ))?;
         self.sync_dir()
     }
 
@@ -155,8 +182,12 @@ impl Journal {
         let mut next = NamedTempFile::new_in(&self.dir)?;
         write(next.as_file_mut())?;
         next.as_file().sync_all()?;
-        next.persist(self.dir.join(CURRENT))
-            .context("復元記録を更新できません")?;
+        next.persist(self.dir.join(CURRENT)).context(tr!(
+            "復元記録を更新できません",
+            "Cannot update recovery data",
+            "无法更新恢复记录",
+            "복구 기록을 업데이트할 수 없습니다"
+        ))?;
         self.sync_dir()
     }
 
@@ -193,7 +224,15 @@ fn digest(body: &[u8]) -> [u8; 64] {
 
 fn write_row(out: &mut File, record: &impl Serialize) -> Result<()> {
     let body = serde_json::to_vec(record)?;
-    ensure!(body.len() <= MAX_BODY, "復元記録のタブが64 MiBを超えました");
+    ensure!(
+        body.len() <= MAX_BODY,
+        tr!(
+            "復元記録のタブが64 MiBを超えました",
+            "Tab recovery data exceeds 64 MiB",
+            "标签页恢复记录超过 64 MiB",
+            "탭 복구 기록이 64 MiB를 넘었습니다"
+        )
+    );
     out.write_all(&digest(&body))?;
     out.write_all(b"\t")?;
     out.write_all(&body)?;
@@ -253,7 +292,15 @@ fn read_session(mut input: impl BufRead, quarantine: impl Fn(&[u8])) -> Result<S
             && body.starts_with(b"{")
             && let Ok(meta) = serde_json::from_slice::<Header>(body)
         {
-            ensure!(meta.version == 1, "未対応の復元記録です");
+            ensure!(
+                meta.version == 1,
+                tr!(
+                    "未対応の復元記録です",
+                    "Unsupported recovery data",
+                    "不支持此恢复记录",
+                    "지원하지 않는 복구 기록입니다"
+                )
+            );
             header = Some(meta);
             continue;
         }

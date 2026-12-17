@@ -61,8 +61,11 @@ impl Inbox {
             rejected += batch.rejected;
         }
         if rejected != 0 {
-            self.warning = Some(format!(
-                "ローカルファイル以外の指定を {rejected} 件開けませんでした"
+            self.warning = Some(trf!(
+                "ローカルファイル以外の指定を {rejected} 件開けませんでした",
+                "Could not open {rejected} non-local items",
+                "无法打开 {rejected} 个非本地项目",
+                "로컬 파일이 아닌 항목 {rejected}개를 열 수 없습니다"
             ));
         }
         paths
@@ -77,7 +80,12 @@ impl Inbox {
                 Ok(Start::Primary(instance)) => self.instance = Some(instance),
                 Ok(Start::Forwarded) => return None,
                 Ok(Start::Unavailable(e)) => {
-                    self.warning = Some(format!("別の起動から受信できません（{e}）"))
+                    self.warning = Some(trf!(
+                        "別の起動から受信できません（{e}）",
+                        "Cannot receive requests from another instance ({e})",
+                        "无法接收其他实例的请求（{e}）",
+                        "다른 인스턴스의 요청을 받을 수 없습니다({e})"
+                    ))
                 }
                 Err(e) => {
                     super::window_error(&e);
@@ -94,7 +102,15 @@ impl Inbox {
         let send = self.send.clone();
         app.on_open_urls(move |urls| {
             if send.try_send(Batch::urls(urls)).is_err() {
-                eprintln!("開く操作が多すぎます。分けて開いてください");
+                eprintln!(
+                    "{}",
+                    tr!(
+                        "開く操作が多すぎます。分けて開いてください",
+                        "Too many open requests. Open in smaller groups.",
+                        "打开请求过多。请分批打开。",
+                        "열기 요청이 너무 많습니다. 나누어 여세요."
+                    )
+                );
             }
         });
     }
@@ -143,9 +159,13 @@ impl Inbox {
                             s.input.update(cx, |i, cx| i.focus(win, cx));
                         }
                         if batch.rejected != 0 {
-                            s.notice = format!(
+                            s.notice = trf!(
                                 "ローカルファイル以外の指定を {} 件開けませんでした　{}",
-                                batch.rejected, s.notice
+                                "Could not open {} non-local items  {}",
+                                "无法打开 {} 个非本地项目　{}",
+                                "로컬 파일이 아닌 항목 {}개를 열 수 없습니다  {}",
+                                batch.rejected,
+                                s.notice
                             );
                         }
                         win.activate_window();

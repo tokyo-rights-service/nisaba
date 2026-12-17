@@ -20,7 +20,14 @@ pub const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 const FIRST: u64 = 64 * 1024;
 const BLOCK: u64 = 1024 * 1024;
 const BOM: &[u8] = b"\xef\xbb\xbf";
-const CHANGED: &str = "読み込み中に原本が変更されました。別版として開いてください";
+fn original_changed() -> &'static str {
+    tr!(
+        "読み込み中に原本が変更されました。別版として開いてください",
+        "Original file changed during loading. Open it as a separate version.",
+        "原始文件在加载时已更改。请作为其他版本打开。",
+        "불러오는 중에 원본 파일이 변경되었습니다. 별도 버전으로 여세요."
+    )
+}
 
 #[derive(PartialEq, Eq)]
 struct Stamp {
@@ -37,7 +44,15 @@ impl Stamp {
         #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
 
-        ensure!(meta.is_file(), "通常ファイルを指定してください");
+        ensure!(
+            meta.is_file(),
+            tr!(
+                "通常ファイルを指定してください",
+                "Choose a regular file",
+                "请选择普通文件",
+                "일반 파일을 지정하세요"
+            )
+        );
         Ok(Self {
             len: meta.len(),
             modified: meta.modified()?,
@@ -57,7 +72,15 @@ struct Source {
 impl Source {
     fn new(path: &Path) -> Result<Self> {
         let stamp = Stamp::read(check_original_path(path)?)?;
-        ensure!(stamp.len <= MAX_BYTES, "1 GiB を超えるファイルは対象外です");
+        ensure!(
+            stamp.len <= MAX_BYTES,
+            tr!(
+                "1 GiB を超えるファイルは対象外です",
+                "Files larger than 1 GiB are unsupported",
+                "不支持超过 1 GiB 的文件",
+                "1 GiB를 넘는 파일은 지원하지 않습니다"
+            )
+        );
         Ok(Self {
             path: path.to_owned(),
             stamp,
@@ -67,7 +90,7 @@ impl Source {
     fn check(&self) -> Result<()> {
         ensure!(
             Stamp::read(check_original_path(&self.path)?)? == self.stamp,
-            CHANGED
+            original_changed()
         );
         Ok(())
     }
@@ -75,7 +98,10 @@ impl Source {
     fn open(&self) -> Result<File> {
         self.check()?;
         let file = File::open(&self.path)?;
-        ensure!(Stamp::read(file.metadata()?)? == self.stamp, CHANGED);
+        ensure!(
+            Stamp::read(file.metadata()?)? == self.stamp,
+            original_changed()
+        );
         Ok(file)
     }
 }
@@ -95,7 +121,12 @@ fn hash_prefix(file: &mut File, mut count: u64) -> Result<Sha256> {
 fn validate(bytes: &[u8]) -> Result<()> {
     ensure!(
         !bytes.contains(&0) && !bytes.contains(&0x1b),
-        "大容量ファイルは NUL・ESC を含まない UTF-8 に対応しています"
+        tr!(
+            "大容量ファイルは NUL・ESC を含まない UTF-8 に対応しています",
+            "Large files require UTF-8 without NUL or ESC",
+            "大文件需为不含 NUL 或 ESC 的 UTF-8 文件",
+            "대용량 파일은 NUL과 ESC가 없는 UTF-8만 지원합니다"
+        )
     );
     Ok(())
 }
@@ -119,7 +150,12 @@ impl StreamReader {
     pub fn next_chunk(&mut self) -> Result<Chunk> {
         ensure!(
             self.offset < self.source.stamp.len,
-            "読み込みは完了しています"
+            tr!(
+                "読み込みは完了しています",
+                "Loading is complete",
+                "已加载完毕",
+                "불러오기가 완료되었습니다"
+            )
         );
         self.read(BLOCK)
     }
@@ -135,7 +171,7 @@ impl StreamReader {
             self.hash = hash_prefix(&mut file, self.offset)?;
             ensure!(
                 <[u8; 32]>::from(self.hash.clone().finalize()) == self.expected,
-                CHANGED
+                original_changed()
             );
             file
         };
@@ -184,7 +220,12 @@ impl Stream {
         let end = through.unwrap_or_else(|| FIRST.min(total));
         ensure!(
             (total.min(3)..=total).contains(&end),
-            "読み込み位置が不正です"
+            tr!(
+                "読み込み位置が不正です",
+                "Invalid read position",
+                "读取位置无效",
+                "읽기 위치가 올바르지 않습니다"
+            )
         );
         let mut stream = Self {
             offset: 0,
@@ -209,7 +250,12 @@ impl Stream {
 
     pub fn reader(&self) -> Result<StreamReader> {
         Ok(StreamReader {
-            source: self.source.clone().context("読み込みは完了しています")?,
+            source: self.source.clone().context(tr!(
+                "読み込みは完了しています",
+                "Loading is complete",
+                "已加载完毕",
+                "불러오기가 완료되었습니다"
+            ))?,
             file: None,
             offset: self.offset,
             hash: Sha256::new(),
@@ -218,10 +264,20 @@ impl Stream {
     }
 
     pub fn append(&mut self, chunk: Chunk, codec: Codec, doc: &mut Document) -> Result<()> {
-        let source = self.source.as_ref().context("読み込みは完了しています")?;
+        let source = self.source.as_ref().context(tr!(
+            "読み込みは完了しています",
+            "Loading is complete",
+            "已加载完毕",
+            "불러오기가 완료되었습니다"
+        ))?;
         ensure!(
             Arc::ptr_eq(source, &chunk.source) && chunk.offset == self.offset,
-            "異なる原本または読み込み位置です"
+            tr!(
+                "異なる原本または読み込み位置です",
+                "Original file or read position differs",
+                "原始文件或读取位置不一致",
+                "원본 파일 또는 읽기 위치가 다릅니다"
+            )
         );
         source.check()?;
         let end = self.offset + chunk.bytes.len() as u64;
@@ -232,8 +288,12 @@ impl Stream {
             &chunk.bytes
         };
         let offset = (self.offset as usize).saturating_sub(skip);
-        doc.receive(offset, bytes, end == self.total)
-            .context("大容量ファイルは UTF-8 のみ読み込めます")?;
+        doc.receive(offset, bytes, end == self.total).context(tr!(
+            "大容量ファイルは UTF-8 のみ読み込めます",
+            "Large files can only be opened as UTF-8",
+            "大文件仅支持以 UTF-8 打开",
+            "대용량 파일은 UTF-8로만 열 수 있습니다"
+        ))?;
         self.offset = end;
         self.sha256 = chunk.sha256;
         if self.offset == self.total {
@@ -246,14 +306,24 @@ impl Stream {
         let current = Source::new(path)?;
         ensure!(
             current.stamp.len == self.total,
-            "外部でファイルが変更されています"
+            tr!(
+                "外部でファイルが変更されています",
+                "File changed externally",
+                "文件已在外部更改",
+                "파일이 외부에서 변경되었습니다"
+            )
         );
         let mut file = current.open()?;
         let actual: [u8; 32] = hash_prefix(&mut file, self.total)?.finalize().into();
         current.check()?;
         ensure!(
             actual == self.sha256,
-            "外部でファイルが変更されています。別名で保存してください"
+            tr!(
+                "外部でファイルが変更されています。別名で保存してください",
+                "File changed externally. Save under a different name.",
+                "文件已在外部更改，请另存为其他名称。",
+                "파일이 외부에서 변경되었습니다. 다른 이름으로 저장하세요."
+            )
         );
         Ok(())
     }
@@ -261,11 +331,24 @@ impl Stream {
     pub fn write(buffer: &Buffer, codec: Codec, file: &mut File) -> Result<Self> {
         ensure!(
             codec.charset == Charset::Utf8,
-            "大容量ファイルの保存は UTF-8 を指定してください"
+            tr!(
+                "大容量ファイルの保存は UTF-8 を指定してください",
+                "Choose UTF-8 to save large files",
+                "保存大文件时请选择 UTF-8",
+                "대용량 파일을 저장하려면 UTF-8을 지정하세요"
+            )
         );
         let bom = if codec.bom { BOM } else { &[] };
         let total = buffer.len() as u64 + bom.len() as u64;
-        ensure!(total <= MAX_BYTES, "保存後のサイズが 1 GiB を超えています");
+        ensure!(
+            total <= MAX_BYTES,
+            tr!(
+                "保存後のサイズが 1 GiB を超えています",
+                "Saved size would exceed 1 GiB",
+                "保存后的大小将超过 1 GiB",
+                "저장 후 크기가 1 GiB를 넘습니다"
+            )
+        );
         let mut writer = BufWriter::new(file);
         let mut hash = Sha256::new();
         writer.write_all(bom)?;
@@ -274,7 +357,12 @@ impl Stream {
         let mut write = |part: &str| -> Result<()> {
             ensure!(
                 !first || codec.bom || !part.starts_with('\u{feff}'),
-                "先頭文字が BOM と競合しています"
+                tr!(
+                    "先頭文字が BOM と競合しています",
+                    "First character conflicts with the BOM",
+                    "首字符与 BOM 冲突",
+                    "첫 문자가 BOM과 충돌합니다"
+                )
             );
             first = false;
             validate(part.as_bytes())?;

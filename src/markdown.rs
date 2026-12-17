@@ -92,7 +92,15 @@ fn line_break(out: &mut String) {
 /// Toggle the task on the given physical line. Checking parser events prevents
 /// matching a literal "- [ ]" inside code fences or indented code.
 pub fn toggle_task(text: &str, cursor: usize) -> Result<(Range<usize>, String)> {
-    ensure!(text.is_char_boundary(cursor), "カーソル位置が無効です");
+    ensure!(
+        text.is_char_boundary(cursor),
+        tr!(
+            "カーソル位置が無効です",
+            "Invalid cursor position",
+            "光标位置无效",
+            "커서 위치가 올바르지 않습니다"
+        )
+    );
     let start = text[..cursor].rfind(['\n', '\r']).map_or(0, |i| i + 1);
     let end = text[cursor..]
         .find(['\n', '\r'])
@@ -109,7 +117,12 @@ pub fn toggle_task(text: &str, cursor: usize) -> Result<(Range<usize>, String)> 
             return Ok((pos..pos + 1, if done { " " } else { "x" }.to_owned()));
         }
     }
-    bail!("この行にチェック項目はありません")
+    bail!(tr!(
+        "この行にチェック項目はありません",
+        "This line has no checklist item",
+        "此行没有复选项",
+        "이 줄에 체크리스트 항목이 없습니다"
+    ))
 }
 
 /// Default paste never consumes the first data row or converts newlines
@@ -124,10 +137,23 @@ pub fn table_with_options(
     allow_breaks: bool,
 ) -> Result<String> {
     let width = rows.first().map_or(0, Vec::len);
-    ensure!(width > 0, "貼り付けるセルがありません");
+    ensure!(
+        width > 0,
+        tr!(
+            "貼り付けるセルがありません",
+            "No cells to paste",
+            "没有可粘贴的单元格",
+            "붙여넣을 셀이 없습니다"
+        )
+    );
     ensure!(
         rows.iter().all(|row| row.len() == width),
-        "列数が一致しません"
+        tr!(
+            "列数が一致しません",
+            "Column count mismatch",
+            "列数不一致",
+            "열 수가 일치하지 않습니다"
+        )
     );
     let mut out = String::new();
     let body = if first_row_header {
@@ -162,7 +188,12 @@ fn write_row(out: &mut String, row: &[String], allow_breaks: bool) -> Result<()>
                 '\r' | '\n' => {
                     ensure!(
                         allow_breaks,
-                        "セル内改行を <br> に変換するには確認が必要です"
+                        tr!(
+                            "セル内改行を <br> に変換するには確認が必要です",
+                            "Confirm conversion of line breaks in cells to <br>",
+                            "将单元格内换行转换为 <br> 需要确认",
+                            "셀 안의 줄 바꿈을 <br>로 변환하려면 확인이 필요합니다"
+                        )
                     );
                     if ch == '\r' {
                         chars.next_if(|(_, c)| *c == '\n');
@@ -171,7 +202,12 @@ fn write_row(out: &mut String, row: &[String], allow_breaks: bool) -> Result<()>
                 }
                 ' ' if idx == 0 || chars.peek().is_none() => out.push_str("&#32;"),
                 '\t' => out.push_str("&#9;"),
-                '\0' => bail!("NUL を含む値は Markdown 表に変換できません"),
+                '\0' => bail!(tr!(
+                    "NUL を含む値は Markdown 表に変換できません",
+                    "Values containing NUL cannot be converted to a Markdown table",
+                    "无法将包含 NUL 的值转换为 Markdown 表格",
+                    "NUL이 포함된 값은 Markdown 표로 변환할 수 없습니다"
+                )),
                 '\\' | '|' | '`' | '*' | '_' | '~' | '<' | '>' | '[' | ']' | '&' => {
                     out.push('\\');
                     out.push(ch);

@@ -14,7 +14,14 @@ const FILE: &str = "keymap.json";
 const LOCK: &str = "keymap.lock";
 const TEMP: &str = ".nisaba-keymap-";
 const LIMIT: usize = 1024 * 1024;
-const CHANGED: &str = "他の操作でキー割当が変更されました。再読み込みしてください";
+fn changed() -> &'static str {
+    tr!(
+        "他の操作でキー割当が変更されました。再読み込みしてください",
+        "Shortcuts have changed elsewhere. Reload them.",
+        "快捷键已在其他地方更改。请重新加载。",
+        "다른 곳에서 단축키가 변경되었습니다. 다시 불러오세요."
+    )
+}
 
 pub fn reserved(name: &OsStr) -> bool {
     name.eq_ignore_ascii_case(FILE)
@@ -37,14 +44,24 @@ impl Store {
         match Self::open(root) {
             Ok(store) => store,
             Err(error) => Self {
-                warning: format!("キー割当を読み込めませんでした（{error:#}）"),
+                warning: trf!(
+                    "キー割当を読み込めませんでした（{error:#}）",
+                    "Could not load shortcuts ({error:#})",
+                    "无法加载快捷键（{error:#}）",
+                    "단축키를 불러올 수 없습니다({error:#})"
+                ),
                 ..Self::default()
             },
         }
     }
 
     fn open(root: Option<PathBuf>) -> Result<Self> {
-        let root = root.context("キー割当の保存先がありません")?;
+        let root = root.context(tr!(
+            "キー割当の保存先がありません",
+            "No shortcut storage location",
+            "未指定快捷键保存位置",
+            "단축키 저장 위치가 없습니다"
+        ))?;
         let root = macro_store::prepare_root(&root)?;
         Ok(Self {
             original: read(&root.join(FILE))?,
@@ -62,25 +79,40 @@ impl Store {
     }
 
     pub fn lock_current(&self) -> Result<fs::File> {
-        let root = self
-            .root
-            .as_deref()
-            .context("キー割当の保存先が使えません")?;
+        let root = self.root.as_deref().context(tr!(
+            "キー割当の保存先が使えません",
+            "Shortcut storage is unavailable",
+            "快捷键保存位置不可用",
+            "단축키 저장 위치를 사용할 수 없습니다"
+        ))?;
         folders::check_directory(root)?;
-        let lock = macro_store::open_regular(&root.join(LOCK), true)?
-            .context("キー割当をロックできません")?;
-        lock.try_lock()
-            .context("他のウィンドウがキー割当を保存中です")?;
+        let lock = macro_store::open_regular(&root.join(LOCK), true)?.context(tr!(
+            "キー割当をロックできません",
+            "Could not lock shortcuts",
+            "无法锁定快捷键",
+            "단축키를 잠글 수 없습니다"
+        ))?;
+        lock.try_lock().context(tr!(
+            "他のウィンドウがキー割当を保存中です",
+            "Another window is saving shortcuts",
+            "其他窗口正在保存快捷键",
+            "다른 창에서 단축키를 저장하고 있습니다"
+        ))?;
 
         let path = root.join(FILE);
         // Keep the old baseline on conflict. A second click must never turn
         // the same stale change into permission to overwrite someone else's.
-        ensure!(read(&path)? == self.original, CHANGED);
+        ensure!(read(&path)? == self.original, changed());
         Ok(lock)
     }
     pub fn save(&mut self, bytes: &[u8]) -> Result<Option<String>> {
         let _lock = self.lock_current()?;
-        let root = self.root.as_deref().context("設定保存先がありません")?;
+        let root = self.root.as_deref().context(tr!(
+            "設定保存先がありません",
+            "No settings location",
+            "未指定设置保存位置",
+            "설정 저장 위치가 없습니다"
+        ))?;
         self.replace(root, bytes)?;
         self.original = Some(bytes.to_vec());
         // Replacement has already happened. Report durability separately.
@@ -97,7 +129,12 @@ impl Store {
     ) -> Result<()> {
         ensure!(
             self.root.as_deref() == Some(root),
-            "設定の保存先が異なります"
+            tr!(
+                "設定の保存先が異なります",
+                "Settings locations do not match",
+                "设置保存位置不一致",
+                "설정 저장 위치가 다릅니다"
+            )
         );
         let _lock = self.lock_current()?;
         if self.original() == Some(bytes) {
@@ -112,19 +149,43 @@ impl Store {
                 let location = match previous {
                     Some(temp) => match temp.keep() {
                         Ok((_, path)) => {
-                            format!("元のキー割当を {} に退避しました", path.display())
+                            trf!(
+                                "元のキー割当を {} に退避しました",
+                                "Original shortcuts backed up to {}",
+                                "原快捷键已备份到 {}",
+                                "기존 단축키를 {}에 백업했습니다",
+                                path.display()
+                            )
                         }
-                        Err(_) => "元のキー割当を退避できませんでした".to_owned(),
+                        Err(_) => tr!(
+                            "元のキー割当を退避できませんでした",
+                            "Could not back up the original shortcuts",
+                            "无法备份原快捷键",
+                            "기존 단축키를 백업하지 못했습니다"
+                        )
+                        .to_owned(),
                     },
-                    None => "キー割当の状態を確認してください".to_owned(),
+                    None => tr!(
+                        "キー割当の状態を確認してください",
+                        "Check your shortcuts",
+                        "请检查快捷键状态",
+                        "단축키 상태를 확인하세요"
+                    )
+                    .to_owned(),
                 };
-                return Err(error.context(format!(
-                    "キー割当の復元に失敗しました（{recovery:#}）。{location}"
+                return Err(error.context(trf!(
+                    "キー割当の復元に失敗しました（{recovery:#}）。{location}",
+                    "Could not restore shortcuts ({recovery:#}). {location}",
+                    "无法恢复快捷键（{recovery:#}）。{location}",
+                    "단축키 복원 실패({recovery:#}). {location}"
                 )));
             }
             if let Err(sync) = sync_parent(root) {
-                return Err(error.context(format!(
-                    "キー割当は元に戻しましたが、同期できませんでした（{sync:#}）"
+                return Err(error.context(trf!(
+                    "キー割当は元に戻しましたが、同期できませんでした（{sync:#}）",
+                    "Shortcuts restored. Sync failed ({sync:#})",
+                    "快捷键已恢复，但同步失败（{sync:#}）",
+                    "단축키를 복원했으나 동기화에 실패했습니다({sync:#})"
                 )));
             }
             return Err(error);
@@ -137,16 +198,30 @@ impl Store {
         let path = root.join(FILE);
         let temp = stage(root, bytes)?;
         folders::check_directory(root)?;
-        ensure!(read(&path)? == self.original, CHANGED);
+        ensure!(read(&path)? == self.original, changed());
         if self.original.is_some() {
             ensure!(
                 !fs::symlink_metadata(&path)?.permissions().readonly(),
-                "キー割当ファイルは読み取り専用です"
+                tr!(
+                    "キー割当ファイルは読み取り専用です",
+                    "Shortcut file is read-only",
+                    "快捷键文件为只读",
+                    "단축키 파일이 읽기 전용입니다"
+                )
             );
-            temp.persist(path).context("キー割当を更新できません")?;
+            temp.persist(path).context(tr!(
+                "キー割当を更新できません",
+                "Could not update shortcuts",
+                "无法更新快捷键",
+                "단축키를 업데이트할 수 없습니다"
+            ))?;
         } else {
-            temp.persist_noclobber(path)
-                .context("キー割当を作成できません")?;
+            temp.persist_noclobber(path).context(tr!(
+                "キー割当を作成できません",
+                "Could not create shortcuts",
+                "无法创建快捷键",
+                "단축키를 만들 수 없습니다"
+            ))?;
         }
         Ok(())
     }
@@ -155,10 +230,15 @@ impl Store {
 fn rollback(root: &Path, written: &[u8], previous: &mut Option<NamedTempFile>) -> Result<()> {
     let path = root.join(FILE);
     folders::check_directory(root)?;
-    ensure!(read(&path)?.as_deref() == Some(written), CHANGED);
+    ensure!(read(&path)?.as_deref() == Some(written), changed());
     ensure!(
         !path.symlink_metadata()?.permissions().readonly(),
-        "キー割当ファイルは読み取り専用です"
+        tr!(
+            "キー割当ファイルは読み取り専用です",
+            "Shortcut file is read-only",
+            "快捷键文件为只读",
+            "단축키 파일이 읽기 전용입니다"
+        )
     );
     if let Some(temp) = previous.take() {
         if let Err(error) = temp.persist(&path) {
@@ -174,7 +254,12 @@ fn rollback(root: &Path, written: &[u8], previous: &mut Option<NamedTempFile>) -
 fn check_size(bytes: &[u8]) -> Result<()> {
     ensure!(
         bytes.len() <= LIMIT,
-        "キー割当ファイルが 1 MiB を超えています"
+        tr!(
+            "キー割当ファイルが 1 MiB を超えています",
+            "Shortcut file exceeds 1 MiB",
+            "快捷键文件超过 1 MiB",
+            "단축키 파일이 1 MiB를 초과합니다"
+        )
     );
     Ok(())
 }
@@ -199,27 +284,45 @@ fn stage(parent: &Path, bytes: &[u8]) -> Result<NamedTempFile> {
 
 fn sync_parent(_parent: &Path) -> Result<()> {
     #[cfg(unix)]
-    fs::File::open(_parent)?
-        .sync_all()
-        .context("キー割当の書き込み後に同期できませんでした")?;
+    fs::File::open(_parent)?.sync_all().context(tr!(
+        "キー割当の書き込み後に同期できませんでした",
+        "Could not sync shortcuts after writing",
+        "写入快捷键后无法同步",
+        "단축키를 기록한 후 동기화하지 못했습니다"
+    ))?;
     Ok(())
 }
 
 // Canonicalize only the directory. The leaf itself must never be followed.
 fn external(path: &Path) -> Result<PathBuf> {
-    let name = path.file_name().context("キー割当ファイル名がありません")?;
+    let name = path.file_name().context(tr!(
+        "キー割当ファイル名がありません",
+        "Missing shortcut file name",
+        "缺少快捷键文件名",
+        "단축키 파일 이름이 없습니다"
+    ))?;
     ensure!(
         path.as_os_str()
             .as_encoded_bytes()
             .ends_with(name.as_encoded_bytes()),
-        "ファイル名の後にフォルダの区切りがあります"
+        tr!(
+            "ファイル名の後にフォルダの区切りがあります",
+            "File name ends with a folder separator",
+            "文件名以文件夹分隔符结尾",
+            "파일 이름이 폴더 구분자로 끝납니다"
+        )
     );
     #[cfg(windows)]
     ensure!(
         !name.as_encoded_bytes().contains(&b':')
             && !name.as_encoded_bytes().ends_with(b" ")
             && !name.as_encoded_bytes().ends_with(b"."),
-        "Windows で使えないファイル名です"
+        tr!(
+            "Windows で使えないファイル名です",
+            "Invalid file name on Windows",
+            "此文件名在 Windows 上无效",
+            "Windows에서 사용할 수 없는 파일 이름입니다"
+        )
     );
     let parent = std::path::absolute(
         path.parent()
@@ -231,18 +334,33 @@ fn external(path: &Path) -> Result<PathBuf> {
 }
 
 pub fn import(path: &Path) -> Result<Vec<u8>> {
-    read(&external(path)?)?.context("キー割当ファイルが見つかりません")
+    read(&external(path)?)?.context(tr!(
+        "キー割当ファイルが見つかりません",
+        "Shortcut file not found",
+        "找不到快捷键文件",
+        "단축키 파일을 찾을 수 없습니다"
+    ))
 }
 
 pub fn export(path: &Path, bytes: &[u8]) -> Result<()> {
     let path = external(path)?;
-    let parent = path.parent().context("書き出し先のフォルダがありません")?;
+    let parent = path.parent().context(tr!(
+        "書き出し先のフォルダがありません",
+        "No export folder",
+        "没有导出文件夹",
+        "내보낼 폴더가 없습니다"
+    ))?;
     let temp = stage(parent, bytes)?;
     folders::check_directory(parent)?;
     if let Err(error) = temp.persist_noclobber(&path) {
         ensure!(
             error.error.kind() != std::io::ErrorKind::AlreadyExists,
-            "書き出し先に同名のファイルがあります。別の名前を指定してください"
+            tr!(
+                "書き出し先に同名のファイルがあります。別の名前を指定してください",
+                "File already exists. Choose a different name.",
+                "同名文件已存在。请使用其他名称。",
+                "같은 이름의 파일이 있습니다. 다른 이름을 사용하세요."
+            )
         );
         return Err(error.error.into());
     }

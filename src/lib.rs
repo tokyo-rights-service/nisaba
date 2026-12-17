@@ -1,4 +1,6 @@
 //! Source-preserving editing primitives for nisaba.
+#[macro_use]
+pub mod i18n;
 pub mod buffer;
 pub mod codec;
 pub mod delimited;

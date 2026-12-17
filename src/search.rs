@@ -65,7 +65,15 @@ struct CellMatch {
 }
 
 fn check(cancel: &AtomicBool) -> Result<()> {
-    ensure!(!cancel.load(Ordering::Relaxed), "検索を取り消しました");
+    ensure!(
+        !cancel.load(Ordering::Relaxed),
+        tr!(
+            "検索を取り消しました",
+            "Search canceled",
+            "搜索已取消",
+            "검색을 취소했습니다"
+        )
+    );
     Ok(())
 }
 
@@ -82,7 +90,12 @@ fn unescape(s: &str, enabled: bool) -> Result<Cow<'_, str>> {
                 Some('n') => '\n',
                 Some('t') => '\t',
                 Some('\\') => '\\',
-                _ => bail!("不正なエスケープです"),
+                _ => bail!(tr!(
+                    "不正なエスケープです",
+                    "Invalid escape sequence",
+                    "转义序列无效",
+                    "이스케이프 시퀀스가 올바르지 않습니다"
+                )),
             }
         } else {
             c
@@ -180,10 +193,23 @@ enum Part {
 
 impl Query {
     pub fn new(pattern: &str, options: Options) -> Result<Self> {
-        ensure!(!pattern.is_empty(), "検索文字列を指定してください");
+        ensure!(
+            !pattern.is_empty(),
+            tr!(
+                "検索文字列を指定してください",
+                "Enter text to find",
+                "请输入查找内容",
+                "찾을 문자열을 입력하세요"
+            )
+        );
         ensure!(
             !(options.regex && options.fuzzy()),
-            "正規表現とあいまい検索は併用できません"
+            tr!(
+                "正規表現とあいまい検索は併用できません",
+                "Regular expressions and fuzzy search cannot be combined",
+                "正则表达式不能与模糊搜索同时使用",
+                "정규식과 유사 검색은 함께 사용할 수 없습니다"
+            )
         );
         let mut source = if options.regex {
             pattern.to_owned()
@@ -222,9 +248,12 @@ impl Query {
                 continue;
             }
             let (name, rest) = if let Some(braced) = tail.strip_prefix('{') {
-                braced
-                    .split_once('}')
-                    .context("置換の捕捉名に閉じ括弧がありません")?
+                braced.split_once('}').context(tr!(
+                    "置換の捕捉名に閉じ括弧がありません",
+                    "Missing closing brace in replacement capture name",
+                    "替换文本中的捕获组名缺少右花括号",
+                    "바꾸기 캡처 이름에 닫는 중괄호가 없습니다"
+                ))?
             } else {
                 let n = tail
                     .bytes()
@@ -241,7 +270,12 @@ impl Query {
                         .capture_names()
                         .position(|s| s == Some(name))
                 })
-                .context("置換の捕捉番号・名前が不正です。ドル記号は $$ と記入してください")?;
+                .context(tr!(
+                    "置換の捕捉番号・名前が不正です。ドル記号は $$ と記入してください",
+                    "Invalid capture number or name. Use $$ for a literal dollar sign.",
+                    "捕获组编号或名称无效。请用 $$ 表示美元符号。",
+                    "캡처 번호 또는 이름이 올바르지 않습니다. 달러 기호는 $$로 입력하세요."
+                ))?;
             parts.push(Part::Capture(index));
             input = rest;
         }
@@ -388,10 +422,12 @@ impl<'a> Run<'a> {
                 Part::Literal(value) => value.as_str(),
                 Part::Capture(i) => caps.get(*i).map_or("", |s| s.as_str()),
             };
-            self.remaining = self
-                .remaining
-                .checked_sub(piece.len())
-                .context("置換結果が64 MiBを超えました")?;
+            self.remaining = self.remaining.checked_sub(piece.len()).context(tr!(
+                "置換結果が64 MiBを超えました",
+                "Replacement result exceeds 64 MiB",
+                "替换结果超过 64 MiB",
+                "바꾸기 결과가 64 MiB를 넘었습니다"
+            ))?;
             value.push_str(piece);
         }
         Ok(Some(value))
@@ -411,7 +447,12 @@ impl<'a> Run<'a> {
             let ambiguous = a || b || start < last_end;
             ensure!(
                 !ambiguous || self.template.is_none(),
-                "一致した範囲を原文に一意に対応付けられません"
+                tr!(
+                    "一致した範囲を原文に一意に対応付けられません",
+                    "Cannot uniquely map the match to the source",
+                    "无法唯一确定匹配项在源文本中的位置",
+                    "일치 범위를 원문에서 하나로 특정할 수 없습니다"
+                )
             );
             let replacement = self.expand(&captures)?;
             self.hits.push(Hit {
@@ -445,16 +486,34 @@ fn table(
     let index = delimited::index(text, delimiter, simple);
     ensure!(
         index.issue.is_none(),
-        "表の引用符または区切り文字が不正です"
+        tr!(
+            "表の引用符または区切り文字が不正です",
+            "Invalid table quoting or delimiter",
+            "表格的引号或分隔符无效",
+            "표의 따옴표 또는 구분자가 올바르지 않습니다"
+        )
     );
-    ensure!(column < index.width, "指定した列がありません");
+    ensure!(
+        column < index.width,
+        tr!(
+            "指定した列がありません",
+            "Column does not exist",
+            "指定的列不存在",
+            "지정한 열이 없습니다"
+        )
+    );
     Ok(index)
 }
 
 fn field(index: &delimited::RowIndex<'_>, row: usize, column: usize) -> Result<Option<Cell>> {
     Ok(index
         .cells(row, column..column + 1)
-        .context("行が見つかりません")?
+        .context(tr!(
+            "行が見つかりません",
+            "Row not found",
+            "未找到行",
+            "행을 찾을 수 없습니다"
+        ))?
         .pop())
 }
 
@@ -474,11 +533,12 @@ impl<'a> Offsets<'a> {
         }
     }
     fn offset(&mut self, at: usize) -> Result<usize> {
-        let part = self
-            .cell
-            .value
-            .get(self.at..at)
-            .context("セルの範囲が不正です")?;
+        let part = self.cell.value.get(self.at..at).context(tr!(
+            "セルの範囲が不正です",
+            "Invalid cell range",
+            "单元格范围无效",
+            "셀 범위가 올바르지 않습니다"
+        ))?;
         if self.cell.quoted {
             self.extra += part.matches('"').count();
         }
@@ -524,23 +584,48 @@ pub fn edits_in_column(
     let mut previous = None::<&Hit>;
     let mut verified = Vec::with_capacity(hits.len());
     for hit in hits {
-        let info = hit.cell.as_ref().context("列の検索結果ではありません")?;
+        let info = hit.cell.as_ref().context(tr!(
+            "列の検索結果ではありません",
+            "This result is from a different search type",
+            "此结果并非来自列搜索",
+            "열 검색 결과가 아닙니다"
+        ))?;
         ensure!(
             info.simple == simple
                 && info.revision == revision
                 && info.column == column
                 && info.delimiter == delimiter,
-            "検索後に原文または対象列が変わりました"
+            tr!(
+                "検索後に原文または対象列が変わりました",
+                "The source or target column changed after the search",
+                "搜索后源文本或目标列已更改",
+                "검색 후 원문 또는 대상 열이 변경되었습니다"
+            )
         );
-        ensure!(!hit.ambiguous, "置換する範囲が一意ではありません");
-        let replacement = hit
-            .replacement
-            .as_deref()
-            .context("置換文字列がありません")?;
+        ensure!(
+            !hit.ambiguous,
+            tr!(
+                "置換する範囲が一意ではありません",
+                "Replacement range is ambiguous",
+                "替换范围不唯一",
+                "바꿀 범위가 명확하지 않습니다"
+            )
+        );
+        let replacement = hit.replacement.as_deref().context(tr!(
+            "置換文字列がありません",
+            "No replacement text",
+            "没有替换文本",
+            "바꿀 문자열이 없습니다"
+        ))?;
         if let Some(prev) = previous {
             ensure!(
                 prev.range.end <= hit.range.start && prev.range.start < hit.range.start,
-                "置換範囲が重複しています"
+                tr!(
+                    "置換範囲が重複しています",
+                    "Replacement ranges overlap",
+                    "替换范围重叠",
+                    "바꿀 범위가 겹칩니다"
+                )
             );
         }
         previous = Some(hit);
@@ -549,7 +634,12 @@ pub fn edits_in_column(
     let mut edits = Vec::new();
     for group in verified.chunk_by(|a, b| a.0.row == b.0.row) {
         let row = group[0].0.row;
-        let cell = field(&index, row, column)?.context("置換対象のセルがありません")?;
+        let cell = field(&index, row, column)?.context(tr!(
+            "置換対象のセルがありません",
+            "No cells to replace",
+            "没有要替换的单元格",
+            "바꿀 셀이 없습니다"
+        ))?;
         let mut offsets = Offsets::new(&cell);
         let mut out = String::new();
         let mut from = 0;
@@ -557,7 +647,12 @@ pub fn edits_in_column(
             let r = &info.value;
             ensure!(
                 offsets.map(r)? == *source,
-                "検索したセルの範囲が変わりました"
+                tr!(
+                    "検索したセルの範囲が変わりました",
+                    "The searched cell range changed",
+                    "搜索的单元格范围已更改",
+                    "검색한 셀 범위가 변경되었습니다"
+                )
             );
             out.push_str(&cell.value[from..r.start]);
             out.push_str(replacement);

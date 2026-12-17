@@ -96,7 +96,13 @@ impl Sidebar {
                 Ok(Ok(None)) => (),
                 _ => {
                     s.workspace.sidebar = true;
-                    s.notice = "フォルダを選択できませんでした".into();
+                    s.notice = tr!(
+                        "フォルダを選択できませんでした",
+                        "Could not select a folder",
+                        "无法选择文件夹",
+                        "폴더를 선택할 수 없습니다"
+                    )
+                    .into();
                     s.changed(cx);
                 }
             });
@@ -114,7 +120,15 @@ impl Sidebar {
         self.workspace.sidebar = true;
         match path.canonicalize() {
             Ok(root) if root.is_dir() => self.workspace.add_folder(root),
-            _ => self.notice = format!("{} を開けませんでした", workspace::name(&path)),
+            _ => {
+                self.notice = trf!(
+                    "{} を開けませんでした",
+                    "Could not open {}",
+                    "无法打开 {}",
+                    "{} 열기 실패",
+                    workspace::name(&path)
+                )
+            }
         }
     }
 
@@ -171,7 +185,13 @@ impl Sidebar {
                     cx.write_to_clipboard(ClipboardItem::new_string(
                         path.to_string_lossy().into_owned(),
                     ));
-                    self.notice = "パスをコピーしました".into();
+                    self.notice = tr!(
+                        "パスをコピーしました",
+                        "Path copied",
+                        "已复制路径",
+                        "경로를 복사했습니다"
+                    )
+                    .into();
                     cx.notify();
                 }
                 return;
@@ -236,7 +256,13 @@ impl Host for Sidebar {
                     W::Favorite(path) => self.workspace.tree.favorite(&path),
                     W::Remove(path) => {
                         self.workspace.tree.remove(&path);
-                        self.notice = "一覧から外しました。ファイルはそのままです".into();
+                        self.notice = tr!(
+                            "一覧から外しました。ファイルはそのままです",
+                            "Removed from the list. Files are unchanged.",
+                            "已从列表移除。文件未更改。",
+                            "목록에서 제거했습니다. 파일은 그대로 유지됩니다"
+                        )
+                        .into();
                     }
                     W::Clear => {
                         self.clear(cx);

@@ -43,7 +43,12 @@ fn protect_state(path: &Path) -> Result<()> {
         let root = state.canonicalize()?;
         ensure!(
             !root.starts_with(path),
-            "nisaba の設定・復元記録を含む場所です"
+            tr!(
+                "nisaba の設定・復元記録を含む場所です",
+                "This location contains nisaba settings and recovery files",
+                "此位置包含 nisaba 设置和恢复记录",
+                "nisaba 설정 및 복구 기록이 있는 위치입니다"
+            )
         );
     }
     Ok(())
@@ -86,18 +91,33 @@ impl Editor {
     pub fn file_action(&mut self, action: Action, cx: &mut Context<Self>) -> Result<()> {
         ensure!(
             !self.file_name.read(cx).composing(),
-            "名前の入力を確定してください"
+            tr!(
+                "名前の入力を確定してください",
+                "Finish typing the name",
+                "请确认名称输入",
+                "이름 입력을 확정하세요"
+            )
         );
         ensure!(
             !self.file_menu.as_ref().is_some_and(|m| m.busy),
-            "ファイル操作中です"
+            tr!(
+                "ファイル操作中です",
+                "File operation in progress",
+                "正在操作文件",
+                "파일 작업 중입니다"
+            )
         );
         self.notice.clear();
         match action {
             Action::Current => {
                 let path = self
                     .current_path(cx)
-                    .context("保存済みのファイルを選択してください")?
+                    .context(tr!(
+                        "保存済みのファイルを選択してください",
+                        "Select a saved file",
+                        "请选择已保存的文件",
+                        "저장된 파일을 선택하세요"
+                    ))?
                     .to_owned();
                 return self.file_action(Action::Select(path, false), cx);
             }
@@ -109,13 +129,23 @@ impl Editor {
                         .tabs
                         .iter()
                         .any(|t| t.loading.saving),
-                    "保存中です"
+                    tr!(
+                        "保存中です",
+                        "Saving in progress",
+                        "正在保存",
+                        "저장 중입니다"
+                    )
                 );
                 self.remember_selection(cx);
                 ensure!(
                     path.to_str()
                         .is_some_and(|s| !s.chars().any(char::is_control)),
-                    "正確に表示できないパスの操作を中止しました"
+                    tr!(
+                        "正確に表示できないパスの操作を中止しました",
+                        "Operation canceled because the path cannot be displayed accurately",
+                        "无法准确显示路径，已取消操作",
+                        "경로를 정확히 표시할 수 없어 작업을 취소했습니다"
+                    )
                 );
                 let target = Item::inspect(&path, dir)?;
                 self.file_menu = Some(Menu {
@@ -128,21 +158,42 @@ impl Editor {
             }
             Action::Cancel => self.file_menu = None,
             Action::CopyPath => {
-                let menu = self.file_menu.as_ref().context("項目を選択してください")?;
+                let menu = self.file_menu.as_ref().context(tr!(
+                    "項目を選択してください",
+                    "Select an item",
+                    "请选择项目",
+                    "항목을 선택하세요"
+                ))?;
                 #[cfg(windows)]
                 let path = dunce::simplified(&menu.path);
                 #[cfg(not(windows))]
                 let path = &menu.path;
                 cx.write_to_clipboard(ClipboardItem::new_string(
                     path.to_str()
-                        .context("パスを文字列に変換できません")?
+                        .context(tr!(
+                            "パスを文字列に変換できません",
+                            "Cannot convert the path to text",
+                            "无法将路径转换为文本",
+                            "경로를 텍스트로 변환할 수 없습니다"
+                        ))?
                         .to_owned(),
                 ));
                 self.file_menu = None;
-                self.notice = "フルパスをコピーしました".into();
+                self.notice = tr!(
+                    "フルパスをコピーしました",
+                    "Full path copied",
+                    "已复制完整路径",
+                    "전체 경로를 복사했습니다"
+                )
+                .into();
             }
             Action::Choose(op) => {
-                let menu = self.file_menu.as_mut().context("項目を選択してください")?;
+                let menu = self.file_menu.as_mut().context(tr!(
+                    "項目を選択してください",
+                    "Select an item",
+                    "请选择项目",
+                    "항목을 선택하세요"
+                ))?;
                 menu.operation = Some(op);
                 if op == Browse {
                     return self.execute_file(cx);
@@ -150,9 +201,23 @@ impl Editor {
                 if menu.naming() {
                     let name = match op {
                         Rename => workspace::name(&menu.path),
-                        Duplicate => format!("コピー - {}", workspace::name(&menu.path)),
-                        NewFolder => "新しいフォルダ".into(),
-                        _ => "新規メモ.txt".into(),
+                        Duplicate => trf!(
+                            "コピー - {}",
+                            "Copy - {}",
+                            "副本 - {}",
+                            "복사본 - {}",
+                            workspace::name(&menu.path)
+                        ),
+                        NewFolder => {
+                            tr!("新しいフォルダ", "New folder", "新建文件夹", "새 폴더").into()
+                        }
+                        _ => tr!(
+                            "新規メモ.txt",
+                            "New note.txt",
+                            "新建笔记.txt",
+                            "새 메모.txt"
+                        )
+                        .into(),
                     };
                     let end = if menu.dir {
                         name.len()
@@ -169,14 +234,32 @@ impl Editor {
     }
 
     fn execute_file(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let menu = self.file_menu.as_ref().context("項目を選択してください")?;
-        let op = menu.operation.context("操作を選択してください")?;
+        let menu = self.file_menu.as_ref().context(tr!(
+            "項目を選択してください",
+            "Select an item",
+            "请选择项目",
+            "항목을 선택하세요"
+        ))?;
+        let op = menu.operation.context(tr!(
+            "操作を選択してください",
+            "Select an action",
+            "请选择操作",
+            "작업을 선택하세요"
+        ))?;
         let path = menu.path.clone();
         let item = menu.target.clone();
         let name = self.file_name.read(cx).text().to_owned();
         let dest = item.destination(op, &name)?;
         let owner = self.document_owner(cx)?;
-        ensure!(!owner.tabs.iter().any(|t| t.loading.saving), "保存中です");
+        ensure!(
+            !owner.tabs.iter().any(|t| t.loading.saving),
+            tr!(
+                "保存中です",
+                "Saving in progress",
+                "正在保存",
+                "저장 중입니다"
+            )
+        );
         if matches!(op, Trash | Rename | Duplicate) {
             protect_state(&path)?;
         }
@@ -188,17 +271,35 @@ impl Editor {
                     .iter()
                     .filter_map(|t| t.file.path())
                     .any(|p| p.starts_with(dest)),
-                "変更先を使用中のタブがあります"
+                tr!(
+                    "変更先を使用中のタブがあります",
+                    "Another tab is using the destination",
+                    "其他标签页正在使用目标位置",
+                    "다른 탭에서 대상 위치를 사용 중입니다"
+                )
             );
         }
         let mut originals = Vec::new();
         if matches!(op, Trash | Rename) {
             for tab in &owner.tabs {
                 if let Some(p) = tab.file.path().filter(|p| p.starts_with(&path)) {
-                    ensure!(op != Trash, "先に対象のタブを閉じてください");
+                    ensure!(
+                        op != Trash,
+                        tr!(
+                            "先に対象のタブを閉じてください",
+                            "Close the affected tabs first",
+                            "请先关闭相关标签页",
+                            "먼저 해당 탭을 닫으세요"
+                        )
+                    );
                     ensure!(
                         tab.file.document().complete(),
-                        "読み込み完了後に名前を変更してください"
+                        tr!(
+                            "読み込み完了後に名前を変更してください",
+                            "Wait for loading to finish before renaming",
+                            "请在加载完成后重命名",
+                            "불러온 후 이름을 바꾸세요"
+                        )
                     );
                     originals.push((p.to_owned(), tab.file.original_sha256()));
                 }
@@ -225,7 +326,12 @@ impl Editor {
                 }
                 ensure!(
                     <[u8; 32]>::from(digest.finalize()) == hash,
-                    "原本が外部で変更されています"
+                    tr!(
+                        "原本が外部で変更されています",
+                        "The original file changed outside nisaba",
+                        "原文件已在外部更改",
+                        "외부에서 원본을 변경했습니다"
+                    )
                 );
             }
             item.execute(op, &name)
@@ -236,7 +342,15 @@ impl Editor {
                 s.file_menu = None;
                 let outcome = s.update_owner(cx, |owner, origin, cx| {
                     if let Some(id) = origin {
-                        ensure!(owner.views.editing == Some(id), "操作元の窓が変わりました");
+                        ensure!(
+                            owner.views.editing == Some(id),
+                            tr!(
+                                "操作元の窓が変わりました",
+                                "The originating window changed",
+                                "发起操作的窗口已更改",
+                                "작업을 시작한 창이 변경되었습니다"
+                            )
+                        );
                         owner.views.editing = None;
                     }
                     owner.finish_file(op, &path, result?, origin, cx)
@@ -269,7 +383,13 @@ impl Editor {
         self.schedule(cx);
         let Some(path) = dest else {
             self.retry.retain(|p| !p.starts_with(old));
-            return Ok("ごみ箱に移動しました".into());
+            return Ok(tr!(
+                "ごみ箱に移動しました",
+                "Moved to trash",
+                "已移至回收站",
+                "휴지통으로 이동했습니다"
+            )
+            .into());
         };
         let label = match op {
             Rename => {
@@ -283,9 +403,19 @@ impl Editor {
                     self.refresh_find(cx);
                 }
                 if self.flush(false, false, cx).is_ok() {
-                    "名前を変更しました"
+                    tr!(
+                        "名前を変更しました",
+                        "Renamed",
+                        "已重命名",
+                        "이름을 변경했습니다"
+                    )
                 } else {
-                    "名前を変更しましたが復元先の更新に失敗しました。再試行します"
+                    tr!(
+                        "名前を変更しましたが復元先の更新に失敗しました。再試行します",
+                        "Renamed. Could not update the recovery path. Retrying…",
+                        "已重命名。恢复路径更新失败，将重试",
+                        "이름을 변경했습니다. 복구 경로 업데이트 실패로 다시 시도합니다"
+                    )
                 }
             }
             NewFile => {
@@ -294,10 +424,10 @@ impl Editor {
                 } else {
                     self.open(path.clone(), None, cx)?;
                 }
-                "作成しました"
+                tr!("作成しました", "Created", "已创建", "만들었습니다")
             }
-            Duplicate => "複製しました",
-            _ => "作成しました",
+            Duplicate => tr!("複製しました", "Duplicated", "已创建副本", "복제했습니다"),
+            _ => tr!("作成しました", "Created", "已创建", "만들었습니다"),
         };
         Ok(format!("{}　{}", label, workspace::name(&path)))
     }

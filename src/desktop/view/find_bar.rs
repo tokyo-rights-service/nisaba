@@ -40,31 +40,67 @@ impl Editor {
         let n = f.results.rows.len();
         let mut top = line()
             .flex_wrap()
-            .child("検索")
+            .child(tr!("検索", "Find", "查找", "찾기"))
             .child(field(&f.pattern))
-            .child(control(cx, "前", Action::Step(false), false))
-            .child(control(cx, "次", Action::Step(true), false));
+            .child(control(
+                cx,
+                tr!("前", "Prev", "上一处", "이전"),
+                Action::Step(false),
+                false,
+            ))
+            .child(control(
+                cx,
+                tr!("次", "Next", "下一处", "다음"),
+                Action::Step(true),
+                false,
+            ));
         if f.scope.local() {
-            top = top.child(control(cx, "置換", Action::ReplaceMode, f.replace));
+            top = top.child(control(
+                cx,
+                tr!("置換", "Replace", "替换", "바꾸기"),
+                Action::ReplaceMode,
+                f.replace,
+            ));
         }
         top = top
             .child(control(
                 cx,
-                "一覧",
+                tr!("一覧", "Results", "结果", "결과"),
                 Action::Results,
                 f.expanded && !f.history_visible,
             ))
-            .child(control(cx, "履歴", Action::History, f.history_visible))
+            .child(control(
+                cx,
+                tr!("履歴", "History", "历史记录", "기록"),
+                Action::History,
+                f.history_visible,
+            ))
             .when(f.busy(), |d| {
-                d.child(control(cx, "中止", Action::Stop, false))
+                d.child(control(
+                    cx,
+                    tr!("中止", "Stop", "停止", "중지"),
+                    Action::Stop,
+                    false,
+                ))
             })
-            .child(control(cx, "閉じる", Action::Close, false));
+            .child(control(
+                cx,
+                tr!("閉じる", "Close", "关闭", "닫기"),
+                Action::Close,
+                false,
+            ));
         let mut options = line();
         for (label, scope) in [
-            ("文書", Scope::Document),
-            ("選択内", Scope::Selection),
-            ("指定列", Scope::Column),
-            ("全タブ", Scope::Tabs),
+            (tr!("文書", "Document", "文档", "문서"), Scope::Document),
+            (
+                tr!("選択内", "Selection", "选区", "선택 영역"),
+                Scope::Selection,
+            ),
+            (tr!("指定列", "Column", "指定列", "열 지정"), Scope::Column),
+            (
+                tr!("全タブ", "All tabs", "所有标签页", "모든 탭"),
+                Scope::Tabs,
+            ),
             ("Grep", Scope::Folder),
         ] {
             options = options.child(control(cx, label, Action::Scope(scope), f.scope == scope));
@@ -75,13 +111,37 @@ impl Editor {
         options = options.child(div().w(px(1.)).h(px(16.)).mx_1().bg(rgb(HAIR)));
         let o = &f.options;
         for (label, flag, active) in [
-            ("大小区別", Flag::Case, o.case),
-            ("単語", Flag::Word, o.word),
-            ("正規表現", Flag::Regex, o.regex),
+            (
+                tr!("大小区別", "Match case", "区分大小写", "대소문자 구분"),
+                Flag::Case,
+                o.case,
+            ),
+            (
+                tr!("単語", "Whole word", "全字匹配", "단어 단위"),
+                Flag::Word,
+                o.word,
+            ),
+            (
+                tr!("正規表現", "Regex", "正则表达式", "정규식"),
+                Flag::Regex,
+                o.regex,
+            ),
             (r"\n \t", Flag::Escapes, o.escapes),
-            ("全半角", Flag::Width, o.width),
-            ("かな", Flag::Kana, o.kana),
-            ("合成", Flag::Compose, o.compose),
+            (
+                tr!("全半角", "Fold width", "忽略全半角", "전각·반각 무시"),
+                Flag::Width,
+                o.width,
+            ),
+            (
+                tr!("かな", "Fold kana", "忽略假名差异", "가나 구분 안 함"),
+                Flag::Kana,
+                o.kana,
+            ),
+            (
+                tr!("合成", "Normalize", "规范化", "정규화"),
+                Flag::Compose,
+                o.compose,
+            ),
         ] {
             options = options.child(control(cx, label, Action::Toggle(flag), active));
         }
@@ -100,44 +160,71 @@ impl Editor {
             .child(top);
         if f.replace {
             let label = if f.confirm {
-                format!("{n} 件を置換する")
+                trf!(
+                    "{n} 件を置換する",
+                    "Replace {n} matches",
+                    "替换 {n} 处",
+                    "{n}개 바꾸기"
+                )
             } else {
-                "全置換".into()
+                tr!("全置換", "Replace all", "全部替换", "모두 바꾸기").into()
             };
             bar = bar.child(
                 line()
                     .flex_wrap()
-                    .child("置換")
+                    .child(tr!("置換", "Replace", "替换", "바꾸기"))
                     .child(field(&f.value))
-                    .when(o.regex, |d| d.child("参照 $1, $2"))
-                    .child(control(cx, "1件置換", Action::Apply(false), false))
+                    .when(o.regex, |d| {
+                        d.child(tr!(
+                            "参照 $1, $2",
+                            "Groups $1, $2",
+                            "分组 $1, $2",
+                            "그룹 $1, $2"
+                        ))
+                    })
+                    .child(control(
+                        cx,
+                        tr!("1件置換", "Replace one", "替换一处", "하나 바꾸기"),
+                        Action::Apply(false),
+                        false,
+                    ))
                     .child(control(cx, label, Action::Apply(true), f.confirm)),
             );
         } else if f.scope == Scope::Folder {
             bar = bar.child(
                 line()
                     .flex_wrap()
-                    .child("場所")
+                    .child(tr!("場所", "Folder", "文件夹", "폴더"))
                     .child(field(&f.directory))
-                    .child(control(cx, "参照", Action::ChooseFolder, false))
-                    .child("対象")
+                    .child(control(
+                        cx,
+                        tr!("参照", "Browse", "浏览", "찾아보기"),
+                        Action::ChooseFolder,
+                        false,
+                    ))
+                    .child(tr!("対象", "Files", "文件", "파일"))
                     .child(div().flex().w(px(124.)).child(field(&f.mask)))
                     .child(control(
                         cx,
-                        "再帰",
+                        tr!("再帰", "Subfolders", "含子文件夹", "하위 폴더 포함"),
                         Action::Toggle(Flag::Recursive),
                         f.recursive,
                     ))
-                    .child(control(cx, "実行", Action::Run, true)),
+                    .child(control(
+                        cx,
+                        tr!("実行", "Run", "执行", "실행"),
+                        Action::Run,
+                        true,
+                    )),
             );
         }
         let status = if f.busy() {
-            "検索中…".into()
+            tr!("検索中…", "Searching…", "正在搜索…", "검색 중…").into()
         } else if !f.status.is_empty() {
             f.status.clone()
         } else {
-            let prefix = if f.results.partial {
-                "一部のみ　"
+            let prefix = if f.results.partial() {
+                tr!("一部のみ　", "Partial · ", "部分结果　", "일부 결과　")
             } else {
                 ""
             };
@@ -145,18 +232,44 @@ impl Editor {
                 .current
                 .map(|i| format!("{} / ", i + 1))
                 .unwrap_or_default();
-            format!("{prefix}{current}{n} 件　{}", f.results.detail)
+            trf!(
+                "{prefix}{current}{n} 件　{}",
+                "{prefix}{current}{n} matches  {}",
+                "{prefix}{current}{n} 处　{}",
+                "{prefix}{current}{n}개　{}",
+                f.results.detail()
+            )
         };
-        let hint = if !f.status.is_empty() || f.results.partial {
+        let hint = if !f.status.is_empty() || f.results.partial() {
             ""
         } else if o.regex || o.width || o.kana || o.compose {
-            "正規表現と表記ゆれは併用できません"
+            tr!(
+                "正規表現と表記ゆれは併用できません",
+                "Regex and normalized matching cannot be combined",
+                "正则表达式与模糊匹配不能同时使用",
+                "정규식과 표기 변형 검색은 함께 사용할 수 없습니다"
+            )
         } else if f.scope == Scope::Folder {
-            "対象例　*.txt;*.md"
+            tr!(
+                "対象例　*.txt;*.md",
+                "Example  *.txt;*.md",
+                "示例　*.txt;*.md",
+                "예시　*.txt;*.md"
+            )
         } else if f.scope == Scope::Column {
-            "CSV・TSV の左からの列番号"
+            tr!(
+                "CSV・TSV の左からの列番号",
+                "CSV/TSV column number from the left",
+                "从左侧开始的 CSV/TSV 列号",
+                "CSV·TSV 왼쪽부터 센 열 번호"
+            )
         } else {
-            "Enter で次へ　Shift + Enter で前へ"
+            tr!(
+                "Enter で次へ　Shift + Enter で前へ",
+                "Enter next · Shift+Enter previous",
+                "Enter 下一处　Shift+Enter 上一处",
+                "Enter 다음　Shift+Enter 이전"
+            )
         };
         // Keep the column input's own scrollbar above the options scrollbar.
         bar.child(scrollbar::strip("search-options", options.pb(px(7.)), 39.))
@@ -168,7 +281,7 @@ impl Editor {
                         div()
                             .flex_grow_1()
                             .flex_shrink_0()
-                            .text_color(rgb(if f.results.partial || !f.status.is_empty() {
+                            .text_color(rgb(if f.results.partial() || !f.status.is_empty() {
                                 BROWN
                             } else {
                                 OLIVE
@@ -196,14 +309,24 @@ impl Editor {
             .flex_col()
             .border_t_1()
             .border_color(rgb(HAIR))
-            .flex_shrink_0();
+            .min_h_0();
         if history {
             pane = pane.child(
                 line()
                     .px_3()
                     .bg(rgb(OAT))
-                    .child("検索・置換履歴（この起動中のみ）")
-                    .child(control(cx, "履歴を消去", Action::Clear, false)),
+                    .child(tr!(
+                        "検索・置換履歴（この起動中のみ）",
+                        "Find and replace history (this session)",
+                        "查找和替换历史记录（仅本次会话）",
+                        "찾기·바꾸기 기록(현재 세션)"
+                    ))
+                    .child(control(
+                        cx,
+                        tr!("履歴を消去", "Clear history", "清除历史记录", "기록 지우기"),
+                        Action::Clear,
+                        false,
+                    )),
             );
         }
         let list =
@@ -245,8 +368,18 @@ impl Editor {
                         .collect::<Vec<_>>()
                 }),
             )
-            .h(px(26. * count.min(5) as f32))
             .when(!history, |d| d.track_scroll(&f.scroll));
-        pane.when(count > 0, |d| d.child(list))
+        // Constrain the virtual list itself, rather than clipping a fixed
+        // five-row list. Keyboard navigation then uses the visible height.
+        pane.when(count > 0, |d| {
+            d.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .h(px(26. * count.min(5) as f32 + scrollbar::THICKNESS))
+                    .child(list),
+            )
+        })
     }
 }

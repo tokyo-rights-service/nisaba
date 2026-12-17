@@ -192,9 +192,19 @@ impl Document {
                 && view.staging == Some(base)
                 && view.same_document(base)
                 && view.version.sequence == base.sequence + 1,
-            "原文が変更されました。再度編集してください"
+            tr!(
+                "原文が変更されました。再度編集してください",
+                "The source changed. Edit it again.",
+                "源文本已更改，请重新编辑。",
+                "원문이 변경되었습니다. 다시 편집하세요."
+            )
         );
-        let (before, after) = view.current.cursor.context("変更がありません")?;
+        let (before, after) = view.current.cursor.context(tr!(
+            "変更がありません",
+            "No changes",
+            "没有更改",
+            "변경 사항이 없습니다"
+        ))?;
         self.commit_group(base, view.stage(), before, after)
     }
 
@@ -207,14 +217,24 @@ impl Document {
     ) -> Result<()> {
         ensure!(
             self.version == base && work.staging == Some(base) && work.same_document(base),
-            "再生中に原文が変更されました"
+            tr!(
+                "再生中に原文が変更されました",
+                "The source changed during playback",
+                "回放时源文本已更改",
+                "재생 중에 원문이 변경되었습니다"
+            )
         );
         if work.version == base {
             return Ok(());
         }
         ensure!(
             self.buffer().is_char_boundary(before) && work.buffer().is_char_boundary(after),
-            "再生位置を確認できません"
+            tr!(
+                "再生位置を確認できません",
+                "Cannot verify the playback position",
+                "无法确认回放位置",
+                "재생 위치를 확인할 수 없습니다"
+            )
         );
         let mut next = work.current;
         next.cursor = Some((before, after));
@@ -304,7 +324,12 @@ impl Document {
                 && snapshot.complete()
                 && !snapshot.dirty()
                 && snapshot.revision().sequence <= self.revision().sequence,
-            "保存した版を現在の文書に反映できません"
+            tr!(
+                "保存した版を現在の文書に反映できません",
+                "Cannot apply the saved version to the current document",
+                "无法将已保存的版本应用于当前文档",
+                "현재 문서에 저장된 버전을 적용할 수 없습니다"
+            )
         );
         self.saved = snapshot.saved;
         self.saved_edits = snapshot.saved_edits.clone();
@@ -319,11 +344,27 @@ impl Document {
     /// Replay in order against the verified source, with a fresh user undo
     /// boundary. Keep the edit chain so the next recovery still works.
     pub(crate) fn replay(&mut self, patches: Vec<Patch>) -> Result<()> {
-        ensure!(self.streaming && !self.dirty(), "復元する基準版が不正です");
+        ensure!(
+            self.streaming && !self.dirty(),
+            tr!(
+                "復元する基準版が不正です",
+                "Invalid base version for recovery",
+                "恢复所需的基准版本无效",
+                "복구할 기준 버전이 올바르지 않습니다"
+            )
+        );
         for change in patches {
             let before = self.revision();
             self.apply(before, vec![change])?;
-            ensure!(self.revision() != before, "復元する変更が無効です");
+            ensure!(
+                self.revision() != before,
+                tr!(
+                    "復元する変更が無効です",
+                    "Invalid edits in recovery data",
+                    "要恢复的更改无效",
+                    "복구할 변경 사항이 올바르지 않습니다"
+                )
+            );
             self.undo.clear();
         }
         Ok(())
@@ -343,7 +384,12 @@ impl Document {
             ensure!(
                 progress.pending.len() <= progress.offset
                     && confirmed_prefix(&progress.pending, false)? == 0,
-                "復元した読み込み位置が不正です"
+                tr!(
+                    "復元した読み込み位置が不正です",
+                    "Invalid restored read position",
+                    "恢复的读取位置无效",
+                    "복원한 읽기 위치가 올바르지 않습니다"
+                )
             );
         }
         let mut doc = Self::new(text);
@@ -365,12 +411,30 @@ impl Document {
     }
     pub fn receive(&mut self, offset: usize, chunk: &[u8], eof: bool) -> Result<()> {
         let Some(progress) = &self.incoming else {
-            anyhow::bail!("読み込みが完了しています");
+            anyhow::bail!(tr!(
+                "読み込みが完了しています",
+                "Loading is complete",
+                "已加载完毕",
+                "불러오기가 완료되었습니다"
+            ));
         };
-        ensure!(progress.offset == offset, "読み込み位置が一致しません");
-        let next = offset
-            .checked_add(chunk.len())
-            .ok_or_else(|| anyhow::anyhow!("読み込み位置が上限を超えました"))?;
+        ensure!(
+            progress.offset == offset,
+            tr!(
+                "読み込み位置が一致しません",
+                "Read position mismatch",
+                "读取位置不匹配",
+                "읽기 위치가 일치하지 않습니다"
+            )
+        );
+        let next = offset.checked_add(chunk.len()).ok_or_else(|| {
+            anyhow::anyhow!(tr!(
+                "読み込み位置が上限を超えました",
+                "Read position exceeds the limit",
+                "读取位置超出上限",
+                "읽기 위치가 한도를 넘었습니다"
+            ))
+        })?;
         let mut bytes = progress.pending.clone();
         bytes.extend_from_slice(chunk);
         let boundary = confirmed_prefix(&bytes, eof)?;
@@ -402,14 +466,24 @@ impl Document {
     ) -> Result<()> {
         ensure!(
             version == self.revision(),
-            "原文が更新されました。位置を再確認してください"
+            tr!(
+                "原文が更新されました。位置を再確認してください",
+                "The source changed. Check the position again.",
+                "源文本已更新，请重新确认位置。",
+                "원문이 변경되었습니다. 위치를 다시 확인하세요."
+            )
         );
         changes.sort_by_key(|(r, _)| (r.start, r.end));
         changes.dedup();
         for pair in changes.windows(2) {
             ensure!(
                 pair[0].0.end <= pair[1].0.start && pair[0].0.start != pair[1].0.start,
-                "編集範囲が重なっています"
+                tr!(
+                    "編集範囲が重なっています",
+                    "Edit ranges overlap",
+                    "编辑范围重叠",
+                    "편집 범위가 겹칩니다"
+                )
             );
         }
         let mut next = self.buffer().clone();

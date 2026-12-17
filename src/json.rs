@@ -140,7 +140,12 @@ impl Index<'_> {
             return;
         }
         let message = if issues.len() == MAX_ISSUES {
-            "以降の診断を省略しました"
+            tr!(
+                "以降の診断を省略しました",
+                "Further diagnostics omitted",
+                "已省略后续诊断",
+                "이후 진단은 생략했습니다"
+            )
         } else {
             message
         };
@@ -164,9 +169,12 @@ impl Index<'_> {
                 Some(b'/') if self.dialect == Dialect::Jsonc && self.rest().starts_with("/*") => {
                     let end = self.pos
                         + 4
-                        + self.rest()[2..]
-                            .find("*/")
-                            .context("ブロックコメントが閉じていません")?;
+                        + self.rest()[2..].find("*/").context(tr!(
+                            "ブロックコメントが閉じていません",
+                            "Unclosed block comment",
+                            "块注释未闭合",
+                            "블록 주석이 닫히지 않았습니다"
+                        ))?;
                     while let Some(n) = self.text[self.pos..end].find(['\r', '\n']) {
                         self.pos += n;
                         self.newline();
@@ -189,7 +197,12 @@ impl Index<'_> {
     // Parse strings individually to validate escapes and surrogate pairs.
     fn string(&mut self) -> Result<String> {
         let mut tokens = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();
-        match tokens.next().context("文字列が必要です")? {
+        match tokens.next().context(tr!(
+            "文字列が必要です",
+            "Expected a string",
+            "应为字符串",
+            "문자열이 필요합니다"
+        ))? {
             Ok(value) => {
                 self.advance(tokens.byte_offset());
                 Ok(value)
@@ -202,7 +215,12 @@ impl Index<'_> {
                 };
                 let at = self.rest().floor_char_boundary(at.min(self.rest().len()));
                 self.advance(self.rest()[..at].find(['\r', '\n']).unwrap_or(at));
-                bail!("文字列の引用符とエスケープを確認してください");
+                bail!(tr!(
+                    "文字列の引用符とエスケープを確認してください",
+                    "Check quotes and escapes in the string",
+                    "请检查字符串的引号和转义字符",
+                    "문자열의 따옴표와 이스케이프 문자를 확인하세요"
+                ));
             }
         }
     }
@@ -211,7 +229,15 @@ impl Index<'_> {
     // An immediately following JSONC comment is a valid token separator.
     fn digits(&mut self) -> Result<()> {
         let n = self.rest().bytes().take_while(u8::is_ascii_digit).count();
-        ensure!(n > 0, "数字が必要です");
+        ensure!(
+            n > 0,
+            tr!(
+                "数字が必要です",
+                "Expected a digit",
+                "应为数字",
+                "숫자가 필요합니다"
+            )
+        );
         self.advance(n);
         Ok(())
     }
@@ -247,12 +273,30 @@ impl Index<'_> {
         depth: usize,
     ) -> Result<()> {
         self.path_bytes += path.len();
-        ensure!(depth <= 128, "JSON の階層が深すぎます");
+        ensure!(
+            depth <= 128,
+            tr!(
+                "JSON の階層が深すぎます",
+                "JSON nesting is too deep",
+                "JSON 嵌套过深",
+                "JSON 중첩이 너무 깊습니다"
+            )
+        );
         ensure!(
             self.output.nodes.len() < MAX_NODES && self.path_bytes <= MAX_PATH_BYTES,
-            "ツリー表示の上限を超えました。原文で編集してください"
+            tr!(
+                "ツリー表示の上限を超えました。原文で編集してください",
+                "Tree view limit exceeded. Edit the source.",
+                "已超出树视图上限。请编辑源文本。",
+                "트리 보기 한도를 넘었습니다. 원문을 편집하세요."
+            )
         );
-        let first = self.peek()?.context("値が必要です")?;
+        let first = self.peek()?.context(tr!(
+            "値が必要です",
+            "Expected a value",
+            "缺少值",
+            "값이 필요합니다"
+        ))?;
         let start = self.pos;
         let kind = match first {
             b'{' => Kind::Object,
@@ -261,7 +305,12 @@ impl Index<'_> {
             b't' | b'f' => Kind::Bool,
             b'n' => Kind::Null,
             b'-' | b'0'..=b'9' => Kind::Number,
-            _ => bail!("JSON の値が必要です"),
+            _ => bail!(tr!(
+                "JSON の値が必要です",
+                "Expected a JSON value",
+                "应为 JSON 值",
+                "JSON 값이 필요합니다"
+            )),
         };
         let index = self.output.nodes.len();
         self.output.nodes.push(Node {
@@ -292,7 +341,12 @@ impl Index<'_> {
                 for ch in literal.bytes() {
                     ensure!(
                         self.byte() == Some(ch),
-                        "true、false、null の綴りを確認してください"
+                        tr!(
+                            "true、false、null の綴りを確認してください",
+                            "Check the spelling of true, false or null",
+                            "请检查 true、false 或 null 的拼写",
+                            "true, false 또는 null의 철자를 확인하세요"
+                        )
                     );
                     self.advance(1);
                 }
@@ -314,7 +368,15 @@ impl Index<'_> {
         loop {
             let first = self.output.nodes.len();
             let (key, key_range, previous, path) = if object {
-                ensure!(self.peek()? == Some(b'"'), "キーが必要です");
+                ensure!(
+                    self.peek()? == Some(b'"'),
+                    tr!(
+                        "キーが必要です",
+                        "Expected a key",
+                        "缺少键",
+                        "키가 필요합니다"
+                    )
+                );
                 let (at, line, column) = (self.pos, self.line, self.column);
                 let key = self.string()?;
                 let range = at..self.pos;
@@ -324,11 +386,24 @@ impl Index<'_> {
                         line,
                         column,
                         range.clone(),
-                        "重複キーのためパスだけでは区別できません",
+                        tr!(
+                            "重複キーのためパスだけでは区別できません",
+                            "Duplicate key. The path alone cannot identify this entry.",
+                            "键重复，仅凭路径无法区分此项。",
+                            "키가 중복되어 경로만으로 구분할 수 없습니다."
+                        ),
                         true,
                     );
                 }
-                ensure!(self.take(b':')?, "キーの後にコロンが必要です");
+                ensure!(
+                    self.take(b':')?,
+                    tr!(
+                        "キーの後にコロンが必要です",
+                        "Expected a colon after the key",
+                        "键后缺少冒号",
+                        "키 뒤에 콜론이 필요합니다"
+                    )
+                );
                 let prefix = &self.output.nodes[parent].path;
                 let path = if key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -358,13 +433,26 @@ impl Index<'_> {
                 return Ok(());
             }
             let (comma, line, column) = (self.pos, self.line, self.column);
-            ensure!(self.take(b',')?, "カンマか閉じ括弧が必要です");
+            ensure!(
+                self.take(b',')?,
+                tr!(
+                    "カンマか閉じ括弧が必要です",
+                    "Expected a comma or closing bracket",
+                    "缺少逗号或右括号",
+                    "쉼표 또는 닫는 괄호가 필요합니다"
+                )
+            );
             if self.dialect == Dialect::Jsonc && self.take(close)? {
                 self.report(
                     line,
                     column,
                     comma..comma + 1,
-                    "末尾カンマは標準 JSON では使用できません",
+                    tr!(
+                        "末尾カンマは標準 JSON では使用できません",
+                        "Standard JSON does not allow trailing commas",
+                        "标准 JSON 不允许末尾逗号",
+                        "표준 JSON에서는 후행 쉼표를 사용할 수 없습니다"
+                    ),
                     true,
                 );
                 return Ok(());
@@ -376,11 +464,30 @@ impl Index<'_> {
     fn record(&mut self) -> Result<()> {
         let start = self.pos;
         if self.dialect.lines() && self.peek()?.is_none() {
-            self.report(self.line, 1, start..self.limit, "空のレコードです", true);
+            self.report(
+                self.line,
+                1,
+                start..self.limit,
+                tr!(
+                    "空のレコードです",
+                    "Empty record",
+                    "记录为空",
+                    "빈 레코드입니다"
+                ),
+                true,
+            );
             return Ok(());
         }
         self.value("$".into(), "$".into(), None, 0)?;
-        ensure!(self.peek()?.is_none(), "値の後に余分な文字があります");
+        ensure!(
+            self.peek()?.is_none(),
+            tr!(
+                "値の後に余分な文字があります",
+                "Extra characters after the value",
+                "值后有多余字符",
+                "값 뒤에 불필요한 문자가 있습니다"
+            )
+        );
         Ok(())
     }
 }
@@ -440,7 +547,15 @@ pub fn analyze(text: &str, dialect: Dialect) -> Analysis {
 pub fn nodes(text: &str) -> Result<Vec<Node>> {
     let analysis = analyze(text, Dialect::Json);
     if let Some(error) = analysis.issues.iter().find(|i| !i.warning) {
-        bail!("{}行 {}列付近: {}", error.line, error.column, error.message);
+        bail!(trf!(
+            "{}行 {}列付近: {}",
+            "Near line {}, column {} · {}",
+            "第 {} 行第 {} 列附近　{}",
+            "{}행 {}열 근처　{}",
+            error.line,
+            error.column,
+            error.message
+        ));
     }
     Ok(analysis.nodes)
 }
@@ -460,29 +575,70 @@ pub fn replace_value(
 ) -> Result<(Range<usize>, String)> {
     ensure!(
         node.dialect == dialect && node.source == fingerprint(text),
-        "原文が変更されました。ツリーを開き直してください"
+        tr!(
+            "原文が変更されました。ツリーを開き直してください",
+            "The source changed. Reopen the tree.",
+            "源文本已更改，请重新打开树视图。",
+            "원문이 변경되었습니다. 트리를 다시 여세요."
+        )
     );
     ensure!(
         !dialect.lines() || !raw.contains(['\r', '\n']),
-        "1 行の JSON 値を入力してください"
+        tr!(
+            "1 行の JSON 値を入力してください",
+            "Enter a JSON value on one line",
+            "请在一行内输入 JSON 值",
+            "한 줄로 된 JSON 값을 입력하세요"
+        )
     );
     let index = analyze(text, dialect)
         .nodes
         .iter()
         .position(|n| n == node)
-        .context("原文が変更されました。ツリーを開き直してください")?;
+        .context(tr!(
+            "原文が変更されました。ツリーを開き直してください",
+            "The source changed. Reopen the tree.",
+            "源文本已更改，请重新打开树视图。",
+            "원문이 변경되었습니다. 트리를 다시 여세요."
+        ))?;
     let token = raw.trim_matches(whitespace);
     let parsed = analyze(token, dialect);
     if let Some(error) = parsed.issues.iter().find(|i| !i.warning) {
-        bail!("{}行 {}列付近: {}", error.line, error.column, error.message)
+        bail!(trf!(
+            "{}行 {}列付近: {}",
+            "Near line {}, column {} · {}",
+            "第 {} 行第 {} 列附近　{}",
+            "{}행 {}열 근처　{}",
+            error.line,
+            error.column,
+            error.message
+        ))
     }
-    let root = parsed.nodes.first().context("値が必要です")?;
+    let root = parsed.nodes.first().context(tr!(
+        "値が必要です",
+        "Expected a value",
+        "缺少值",
+        "값이 필요합니다"
+    ))?;
     ensure!(
         root.range == (0..token.len()),
-        "値の外側にコメントを追加できません"
+        tr!(
+            "値の外側にコメントを追加できません",
+            "Cannot add comments outside the value",
+            "无法在值之外添加注释",
+            "값 바깥에 주석을 추가할 수 없습니다"
+        )
     );
     let kind = root.kind;
-    ensure!(allow_type_change || kind == node.kind, "値の型が異なります");
+    ensure!(
+        allow_type_change || kind == node.kind,
+        tr!(
+            "値の型が異なります",
+            "Value type mismatch",
+            "值类型不匹配",
+            "값의 형식이 다릅니다"
+        )
+    );
     drop(parsed);
     let mut next = text.to_owned();
     next.replace_range(node.range.clone(), token);
@@ -492,7 +648,12 @@ pub fn replace_value(
             == (node.range.start..node.range.start + token.len())
             && n.kind == kind
             && n.path == node.path),
-        "編集後の値を確認できません。原文で編集してください"
+        tr!(
+            "編集後の値を確認できません。原文で編集してください",
+            "Cannot verify the edited value. Edit the source.",
+            "无法确认编辑后的值。请编辑源文本。",
+            "편집한 값을 확인할 수 없습니다. 원문을 편집하세요."
+        )
     );
     Ok((node.range.clone(), token.into()))
 }
@@ -500,6 +661,34 @@ pub fn replace_value(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_language_changes_diagnostics_only() -> Result<()> {
+        use crate::i18n::{Language, with_language};
+
+        let source = r#"{"麦":"한국어","麦":"简体中文","x":1.00}"#;
+        let tree = nodes(source)?;
+        let formatted = format_with_indent(source, true, 2)?;
+        for (language, expected) in [
+            (Language::Ja, "キーが必要です"),
+            (Language::En, "Expected a key"),
+            (Language::Zh, "缺少键"),
+            (Language::Ko, "키가 필요합니다"),
+        ] {
+            with_language(language, || -> Result<()> {
+                let invalid = r#"{"麦":1,?}"#;
+                let analysis = analyze(invalid, Dialect::Json);
+                let issue = &analysis.issues[0];
+                assert_eq!(issue.message, expected);
+                assert_eq!(&invalid[issue.range.clone()], "?");
+                assert!(nodes(invalid).unwrap_err().to_string().contains(expected));
+                assert_eq!(nodes(source)?, tree);
+                assert_eq!(format_with_indent(source, true, 2)?, formatted);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
 
     #[test]
     fn configured_indent_preserves_values_and_line_ending() -> Result<()> {

@@ -55,7 +55,12 @@ fn open_checked(path: &Path, dir: bool, contents: bool) -> Result<File> {
         folders::check_directory(path)?;
         ensure!(
             path.canonicalize()?.as_os_str() == path.as_os_str(),
-            "フォルダの場所が変わりました"
+            tr!(
+                "フォルダの場所が変わりました",
+                "The folder location changed",
+                "文件夹位置已更改",
+                "폴더 위치가 변경되었습니다"
+            )
         );
     } else {
         folders::check_file(path)?;
@@ -92,14 +97,24 @@ fn open_checked(path: &Path, dir: bool, contents: bool) -> Result<File> {
         let file = options.open(path)?;
         ensure!(
             file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0,
-            "リンクは操作できません"
+            tr!(
+                "リンクは操作できません",
+                "Cannot perform this operation on links",
+                "无法对链接执行此操作",
+                "링크에는 이 작업을 수행할 수 없습니다"
+            )
         );
         file
     };
     let meta = file.metadata()?;
     ensure!(
         if dir { meta.is_dir() } else { meta.is_file() },
-        "項目の種類が変わりました"
+        tr!(
+            "項目の種類が変わりました",
+            "The item type changed",
+            "项目类型已更改",
+            "항목 유형이 변경되었습니다"
+        )
     );
     Ok(file)
 }
@@ -110,7 +125,12 @@ fn check_name(name: &str) -> Result<()> {
             && !name.chars().any(char::is_control)
             && !matches!(name, "." | "..")
             && !name.contains(['/', '\\', '\0']),
-        "パスを含まない名前を指定してください"
+        tr!(
+            "パスを含まない名前を指定してください",
+            "Enter a name without a path",
+            "请输入不含路径的名称",
+            "경로를 제외한 이름을 입력하세요"
+        )
     );
     #[cfg(windows)]
     {
@@ -134,7 +154,12 @@ fn check_name(name: &str) -> Result<()> {
                 && !name.ends_with([' ', '.'])
                 && !name.contains([':', '*', '?', '"', '<', '>', '|'])
                 && !name.chars().any(|ch| ch.is_ascii_control()),
-            "Windows で使えない名前です"
+            tr!(
+                "Windows で使えない名前です",
+                "Invalid name on Windows",
+                "此名称在 Windows 上无效",
+                "Windows에서 사용할 수 없는 이름입니다"
+            )
         );
     }
     Ok(())
@@ -161,7 +186,12 @@ impl Target {
         let file = open_checked(&self.path, self.dir, contents)?;
         ensure!(
             self.stamp == Stamp::read(&file)?,
-            "対象が変更されました。選び直してください"
+            tr!(
+                "対象が変更されました。選び直してください",
+                "The item changed. Select it again.",
+                "项目已更改。请重新选择。",
+                "항목이 변경되었습니다. 다시 선택하세요."
+            )
         );
         Ok(file)
     }
@@ -172,22 +202,56 @@ impl Target {
         let parent = match op {
             Browse => return Ok(None),
             Trash => {
-                ensure!(self.path.parent().is_some(), "ドライブは移動できません");
+                ensure!(
+                    self.path.parent().is_some(),
+                    tr!(
+                        "ドライブは移動できません",
+                        "Cannot move a drive",
+                        "无法移动驱动器",
+                        "드라이브를 이동할 수 없습니다"
+                    )
+                );
                 return Ok(None);
             }
             NewFile | NewFolder => {
-                ensure!(self.dir, "作成先フォルダを指定してください");
+                ensure!(
+                    self.dir,
+                    tr!(
+                        "作成先フォルダを指定してください",
+                        "Choose a destination folder",
+                        "请选择目标文件夹",
+                        "대상 폴더를 지정하세요"
+                    )
+                );
                 self.path.as_path()
             }
             Duplicate | Rename => {
-                ensure!(op != Duplicate || !self.dir, "ファイルのみ複製できます");
-                self.path.parent().context("ドライブ名は変更できません")?
+                ensure!(
+                    op != Duplicate || !self.dir,
+                    tr!(
+                        "ファイルのみ複製できます",
+                        "Only files can be duplicated",
+                        "只能创建文件的副本",
+                        "파일만 복제할 수 있습니다"
+                    )
+                );
+                self.path.parent().context(tr!(
+                    "ドライブ名は変更できません",
+                    "Cannot rename a drive",
+                    "无法重命名驱动器",
+                    "드라이브 이름을 변경할 수 없습니다"
+                ))?
             }
         };
         check_name(name)?;
         let dest = parent.join(name);
         match fs::symlink_metadata(&dest) {
-            Ok(_) => anyhow::bail!("同じ名前の項目があります"),
+            Ok(_) => anyhow::bail!(tr!(
+                "同じ名前の項目があります",
+                "An item with that name already exists",
+                "已存在同名项目",
+                "같은 이름의 항목이 있습니다"
+            )),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(dest)),
             Err(e) => Err(e.into()),
         }
@@ -202,7 +266,12 @@ impl Target {
                 browse(if self.dir {
                     &self.path
                 } else {
-                    self.path.parent().context("親フォルダがありません")?
+                    self.path.parent().context(tr!(
+                        "親フォルダがありません",
+                        "No parent folder",
+                        "没有上级文件夹",
+                        "상위 폴더가 없습니다"
+                    ))?
                 })?;
             }
             return Ok(None);
@@ -215,18 +284,30 @@ impl Target {
             Rename => rename(&self.path, &dest)?,
             Duplicate => {
                 let mut source = self.verify(true)?;
-                let mut copy = tempfile::NamedTempFile::new_in(
-                    dest.parent().context("親フォルダがありません")?,
-                )?;
+                let mut copy = tempfile::NamedTempFile::new_in(dest.parent().context(tr!(
+                    "親フォルダがありません",
+                    "No parent folder",
+                    "没有上级文件夹",
+                    "상위 폴더가 없습니다"
+                ))?)?;
                 let written = io::copy(&mut source, copy.as_file_mut())?;
                 copy.as_file().sync_all()?;
                 ensure!(
                     written == self.stamp.len,
-                    "複製中にファイルが変更されました"
+                    tr!(
+                        "複製中にファイルが変更されました",
+                        "The file changed while being duplicated",
+                        "复制过程中文件已更改",
+                        "복제 중에 파일이 변경되었습니다"
+                    )
                 );
                 self.verify(false)?;
-                copy.persist_noclobber(&dest)
-                    .context("ファイルを複製できません")?;
+                copy.persist_noclobber(&dest).context(tr!(
+                    "ファイルを複製できません",
+                    "Could not duplicate the file",
+                    "无法复制文件",
+                    "파일을 복제할 수 없습니다"
+                ))?;
             }
             Trash | Browse => unreachable!(),
         }
@@ -247,8 +328,21 @@ fn trash(target: &Target) -> Result<()> {
         .arg("trash")
         .arg(&target.path)
         .status()
-        .context("ごみ箱を利用できません")?;
-    ensure!(status.success(), "ごみ箱へ移動できません");
+        .context(tr!(
+            "ごみ箱を利用できません",
+            "Trash is unavailable",
+            "回收站不可用",
+            "휴지통을 사용할 수 없습니다"
+        ))?;
+    ensure!(
+        status.success(),
+        tr!(
+            "ごみ箱へ移動できません",
+            "Could not move the item to the trash",
+            "无法将项目移至回收站",
+            "항목을 휴지통으로 이동할 수 없습니다"
+        )
+    );
     Ok(())
 }
 
@@ -260,10 +354,22 @@ fn trash(target: &Target) -> Result<()> {
     } else {
         NSURL::from_file_path(&target.path)
     }
-    .context("ごみ箱へ移動できない名前です")?;
+    .context(tr!(
+        "ごみ箱へ移動できない名前です",
+        "This name prevents moving the item to the trash",
+        "此名称无法移至回收站",
+        "휴지통으로 이동할 수 없는 이름입니다"
+    ))?;
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
-        .map_err(|_| anyhow::anyhow!("ごみ箱へ移動できません"))
+        .map_err(|_| {
+            anyhow::anyhow!(tr!(
+                "ごみ箱へ移動できません",
+                "Could not move the item to the trash",
+                "无法将项目移至回收站",
+                "항목을 휴지통으로 이동할 수 없습니다"
+            ))
+        })
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -278,7 +384,12 @@ fn browse(path: &Path) -> Result<()> {
             .arg(path)
             .status()?
             .success(),
-        "フォルダを表示できません"
+        tr!(
+            "フォルダを表示できません",
+            "Cannot show the folder",
+            "无法显示文件夹",
+            "폴더를 표시할 수 없습니다"
+        )
     );
     Ok(())
 }
@@ -321,7 +432,15 @@ mod windows_ops {
         let folder = HSTRING::from(dunce::simplified(path));
         // The verified directory is a separate shell argument, never a command line.
         let result = unsafe { ShellExecuteW(None, w!("open"), &folder, None, None, SW_SHOWNORMAL) };
-        ensure!(result.0 as isize > 32, "フォルダを表示できません");
+        ensure!(
+            result.0 as isize > 32,
+            tr!(
+                "フォルダを表示できません",
+                "Cannot show the folder",
+                "无法显示文件夹",
+                "폴더를 표시할 수 없습니다"
+            )
+        );
         Ok(())
     }
 
@@ -419,10 +538,12 @@ mod windows_ops {
 
     pub(super) fn trash(target: &Target) -> Result<()> {
         let path = dunce::simplified(&target.path);
-        let root = path
-            .ancestors()
-            .last()
-            .context("ドライブを確認できません")?;
+        let root = path.ancestors().last().context(tr!(
+            "ドライブを確認できません",
+            "Could not verify the drive",
+            "无法确认驱动器",
+            "드라이브를 확인할 수 없습니다"
+        ))?;
         let drive = HSTRING::from(root);
         let name = HSTRING::from(path);
         // The Shell can require a single-threaded apartment even on a worker.
@@ -441,7 +562,12 @@ mod windows_ops {
             const FIXED_DRIVE: u32 = 3;
             ensure!(
                 GetDriveTypeW(&drive) == FIXED_DRIVE,
-                "固定ドライブのごみ箱のみ利用できます"
+                tr!(
+                    "固定ドライブのごみ箱のみ利用できます",
+                    "Only the Recycle Bin on fixed drives is supported",
+                    "仅支持固定驱动器的回收站",
+                    "고정 드라이브의 휴지통만 사용할 수 있습니다"
+                )
             );
             let mut info = SHQUERYRBINFO {
                 cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
@@ -464,12 +590,22 @@ mod windows_ops {
             operation.PerformOperations()?;
             ensure!(
                 !operation.GetAnyOperationsAborted()?.as_bool(),
-                "ごみ箱への移動を中止しました"
+                tr!(
+                    "ごみ箱への移動を中止しました",
+                    "Move to Recycle Bin cancelled",
+                    "已取消移至回收站",
+                    "휴지통으로 이동을 취소했습니다"
+                )
             );
         }
         ensure!(
             matches!(fs::symlink_metadata(path), Err(e) if e.kind() == io::ErrorKind::NotFound),
-            "ごみ箱への移動を確認できません"
+            tr!(
+                "ごみ箱への移動を確認できません",
+                "Could not confirm the move to the Recycle Bin",
+                "无法确认是否已移至回收站",
+                "휴지통으로 이동했는지 확인할 수 없습니다"
+            )
         );
         Ok(())
     }

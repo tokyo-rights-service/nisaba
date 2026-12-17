@@ -21,16 +21,23 @@ pub fn record_at(text: &str, delimiter: char, at: usize) -> Result<usize> {
     let index = delimited::index(text, delimiter, false);
     ensure!(
         index.issue.is_none(),
-        "表の引用符または区切り文字が不正です"
+        tr!(
+            "表の引用符または区切り文字が不正です",
+            "Invalid table quoting or delimiter",
+            "表格的引号或分隔符无效",
+            "표의 따옴표 또는 구분자가 올바르지 않습니다"
+        )
     );
     row_at(&index, at)
 }
 
 fn row_at(index: &delimited::RowIndex<'_>, at: usize) -> Result<usize> {
-    index
-        .cell_at(at)
-        .map(|(row, _)| row)
-        .context("カーソルがレコードの範囲外です")
+    index.cell_at(at).map(|(row, _)| row).context(tr!(
+        "カーソルがレコードの範囲外です",
+        "Cursor outside the record",
+        "光标超出记录范围",
+        "커서가 레코드 범위를 벗어났습니다"
+    ))
 }
 
 fn collapsed(at: usize) -> Cursor {
@@ -46,13 +53,26 @@ fn selected(c: Cursor) -> Range<usize> {
 
 fn adjacent(text: &str, at: usize, right: bool) -> Result<usize> {
     let mut cursor = GraphemeCursor::new(at, text.len(), true);
-    ensure!(cursor.is_boundary(text, 0) == Ok(true), "書記素の途中です");
+    ensure!(
+        cursor.is_boundary(text, 0) == Ok(true),
+        tr!(
+            "書記素の途中です",
+            "Position inside a grapheme cluster",
+            "位置在字素簇内部",
+            "문자소 중간 위치입니다"
+        )
+    );
     let next = if right {
         cursor.next_boundary(text, 0)
     } else {
         cursor.prev_boundary(text, 0)
     };
-    next.ok().flatten().context("文書の範囲外です")
+    next.ok().flatten().context(tr!(
+        "文書の範囲外です",
+        "Outside the document",
+        "超出文档范围",
+        "문서 범위를 벗어났습니다"
+    ))
 }
 
 fn line(text: &str, at: usize) -> Range<usize> {
@@ -82,7 +102,12 @@ impl Tabs {
     ) -> Result<usize> {
         ensure!(
             text.is_char_boundary(cursor.head) && text.is_char_boundary(cursor.anchor),
-            "カーソルが範囲外です"
+            tr!(
+                "カーソルが範囲外です",
+                "Cursor out of bounds",
+                "光标超出范围",
+                "커서가 범위를 벗어났습니다"
+            )
         );
         let range = selected(cursor);
         let at = cursor.head;
@@ -144,7 +169,15 @@ struct Player<'a> {
 
 impl Player<'_> {
     fn check(&self) -> Result<()> {
-        ensure!(!self.stop.load(Ordering::Relaxed), "マクロを中止しました");
+        ensure!(
+            !self.stop.load(Ordering::Relaxed),
+            tr!(
+                "マクロを中止しました",
+                "Macro canceled",
+                "已取消宏",
+                "매크로를 취소했습니다"
+            )
+        );
         Ok(())
     }
 
@@ -153,16 +186,25 @@ impl Player<'_> {
         let inserted: usize = edits.iter().map(|(_, s)| s.len()).sum();
         ensure!(
             self.text.len() - removed + inserted <= MAX_BYTES,
-            "マクロの対象文書が 8 MiB を超えます"
+            tr!(
+                "マクロの対象文書が 8 MiB を超えます",
+                "Document exceeds the 8 MiB macro limit",
+                "宏操作的文档超过 8 MiB",
+                "매크로 대상 문서가 8 MiB를 넘습니다"
+            )
         );
-        self.bytes_left = self
-            .bytes_left
-            .checked_sub(inserted)
-            .context("マクロの挿入量が 64 MiB を超えます")?;
-        self.edits_left = self
-            .edits_left
-            .checked_sub(edits.len())
-            .context("変更箇所が上限を超えます")?;
+        self.bytes_left = self.bytes_left.checked_sub(inserted).context(tr!(
+            "マクロの挿入量が 64 MiB を超えます",
+            "Macro insertions exceed 64 MiB",
+            "宏插入的内容超过 64 MiB",
+            "매크로가 삽입하는 내용이 64 MiB를 넘습니다"
+        ))?;
+        self.edits_left = self.edits_left.checked_sub(edits.len()).context(tr!(
+            "変更箇所が上限を超えます",
+            "Too many changes",
+            "更改处数超出上限",
+            "변경 위치 수가 한도를 넘습니다"
+        ))?;
         self.check()?;
         if edits.len() == 1 {
             self.doc.apply(self.doc.revision(), edits.clone())?;
@@ -183,19 +225,42 @@ impl Player<'_> {
         column: usize,
         value: Option<&str>,
     ) -> Result<()> {
-        ensure!(self.delimiter == Some(delimiter), "表の種類が異なります");
+        ensure!(
+            self.delimiter == Some(delimiter),
+            tr!(
+                "表の種類が異なります",
+                "Table type mismatch",
+                "表格类型不一致",
+                "표 형식이 다릅니다"
+            )
+        );
         let index = delimited::index(&self.text, delimiter, false);
         ensure!(
             index.issue.is_none(),
-            "表の引用符または区切り文字が不正です"
+            tr!(
+                "表の引用符または区切り文字が不正です",
+                "Invalid table quoting or delimiter",
+                "表格的引号或分隔符无效",
+                "표의 따옴표 또는 구분자가 올바르지 않습니다"
+            )
         );
         let row = row_at(&index, self.cursor.head)?
             .checked_add_signed(isize::try_from(rows)?)
-            .context("レコードの範囲外です")?;
+            .context(tr!(
+                "レコードの範囲外です",
+                "Outside the record",
+                "超出记录范围",
+                "레코드 범위를 벗어났습니다"
+            ))?;
         let cell = index
             .cells(row, column..column + 1)
             .and_then(|mut cells| cells.pop())
-            .context("セルの範囲外です")?;
+            .context(tr!(
+                "セルの範囲外です",
+                "Outside the cell",
+                "超出单元格范围",
+                "셀 범위를 벗어났습니다"
+            ))?;
         let start = cell.range.start;
         let (patch, end) = if let Some(value) = value.filter(|&v| cell.value != v) {
             let edit = index.replacement(row, column, value)?;
@@ -236,17 +301,38 @@ impl Player<'_> {
             LIMIT + 1
         };
         let mut hits = if let Some((d, col)) = spec.column {
-            ensure!(self.delimiter == Some(d), "検索する表の種類が異なります");
+            ensure!(
+                self.delimiter == Some(d),
+                tr!(
+                    "検索する表の種類が異なります",
+                    "Search table type mismatch",
+                    "搜索的表格类型不一致",
+                    "검색할 표의 형식이 다릅니다"
+                )
+            );
             query.column(&self.text, d, col, replace, limit, self.stop)?
         } else {
             query.scan(&self.text, replace, limit, self.stop)?
         };
         self.check()?;
-        ensure!(!hits.is_empty(), "一致が見つかりません");
+        ensure!(
+            !hits.is_empty(),
+            tr!(
+                "一致が見つかりません",
+                "No matches found",
+                "未找到匹配项",
+                "일치하는 항목이 없습니다"
+            )
+        );
         if all {
             ensure!(
                 hits.len() <= LIMIT,
-                "一致が 2,000 件を超えるため全置換できません"
+                tr!(
+                    "一致が 2,000 件を超えるため全置換できません",
+                    "Replace All is unavailable for more than 2,000 matches",
+                    "匹配项超过 2,000 个，无法全部替换",
+                    "일치 항목이 2,000개를 넘어 모두 바꿀 수 없습니다"
+                )
             );
         } else {
             // A Find followed by Replace consumes the selected zero-width
@@ -264,14 +350,29 @@ impl Player<'_> {
             };
             ensure!(
                 hits.len() <= LIMIT || chosen.is_some_and(|i| i < LIMIT),
-                "検索範囲が 2,000 件の上限を超えました"
+                tr!(
+                    "検索範囲が 2,000 件の上限を超えました",
+                    "Search exceeds the limit of 2,000 matches",
+                    "搜索范围超出 2,000 项的上限",
+                    "검색 범위가 2,000개 한도를 넘었습니다"
+                )
             );
-            let at = chosen.context("検索方向に一致が見つかりません")?;
+            let at = chosen.context(tr!(
+                "検索方向に一致が見つかりません",
+                "No matches in this direction",
+                "此方向上没有匹配项",
+                "검색 방향에 일치하는 항목이 없습니다"
+            ))?;
             hits = vec![hits.swap_remove(at)];
         }
         ensure!(
             !hits.iter().any(|h| h.ambiguous),
-            "一致を原文の位置に対応付けられません"
+            tr!(
+                "一致を原文の位置に対応付けられません",
+                "Cannot map the match to the source",
+                "无法将匹配项对应到源文本位置",
+                "일치 항목을 원문 위치에 연결할 수 없습니다"
+            )
         );
         let first = hits[0].range.clone();
         if replace.is_none() {
@@ -282,10 +383,12 @@ impl Player<'_> {
             };
             return Ok(());
         }
-        let value = hits[0]
-            .replacement
-            .as_deref()
-            .context("置換文字列がありません")?;
+        let value = hits[0].replacement.as_deref().context(tr!(
+            "置換文字列がありません",
+            "No replacement text",
+            "没有替换文本",
+            "바꿀 문자열이 없습니다"
+        ))?;
         let mut after = first.start + value.len();
         let edits = if let Some((d, col)) = spec.column {
             let edits = column_edits(&self.text, d, col, &hits)?;
@@ -306,7 +409,17 @@ impl Player<'_> {
             edits
         } else {
             hits.into_iter()
-                .map(|h| Ok((h.range, h.replacement.context("置換文字列がありません")?)))
+                .map(|h| {
+                    Ok((
+                        h.range,
+                        h.replacement.context(tr!(
+                            "置換文字列がありません",
+                            "No replacement text",
+                            "没有替换文本",
+                            "바꿀 문자열이 없습니다"
+                        ))?,
+                    ))
+                })
                 .collect::<Result<_>>()?
         };
         self.zero = first.is_empty().then_some(Zero::Replaced);
@@ -334,7 +447,15 @@ impl Player<'_> {
                 self.apply(vec![(r, value.clone())], collapsed(end))?;
             }
             Step::DeleteSelection => {
-                ensure!(!r.is_empty(), "切り取る範囲が選択されていません");
+                ensure!(
+                    !r.is_empty(),
+                    tr!(
+                        "切り取る範囲が選択されていません",
+                        "Select a range to cut",
+                        "请选择要剪切的范围",
+                        "잘라낼 범위를 선택하세요"
+                    )
+                );
                 let at = r.start;
                 self.apply(vec![(r, String::new())], collapsed(at))?;
             }
@@ -414,17 +535,43 @@ pub(super) fn play_with_tabs(
     let mut completed = 0;
     let result = (|| -> Result<()> {
         validate(steps)?;
-        ensure!(doc.complete(), "読み込み完了後に再生してください");
+        ensure!(
+            doc.complete(),
+            tr!(
+                "読み込み完了後に再生してください",
+                "Wait for loading to finish before playback",
+                "请在加载完成后回放",
+                "불러오기가 끝난 후 재생하세요"
+            )
+        );
         ensure!(
             doc.buffer().len() <= MAX_BYTES,
-            "マクロの対象文書は 8 MiB までです"
+            tr!(
+                "マクロの対象文書は 8 MiB までです",
+                "Macros support documents up to 8 MiB",
+                "宏操作的文档大小上限为 8 MiB",
+                "매크로 대상 문서는 최대 8 MiB입니다"
+            )
         );
         ensure!(
             doc.buffer().is_char_boundary(selection.anchor)
                 && doc.buffer().is_char_boundary(selection.head),
-            "選択範囲が不正です"
+            tr!(
+                "選択範囲が不正です",
+                "Invalid selection",
+                "选择范围无效",
+                "선택 범위가 올바르지 않습니다"
+            )
         );
-        ensure!(repeat != Repeat::Count(0), "正の再生回数を指定してください");
+        ensure!(
+            repeat != Repeat::Count(0),
+            tr!(
+                "正の再生回数を指定してください",
+                "Enter a positive playback count",
+                "回放次数必须为正数",
+                "재생 횟수는 양수로 지정하세요"
+            )
+        );
         let mut player = Player {
             text: doc.text(),
             doc,
@@ -448,7 +595,15 @@ pub(super) fn play_with_tabs(
                 break;
             }
             for step in steps {
-                ensure!(actions < MAX_ACTIONS, "マクロの操作数が上限に達しました");
+                ensure!(
+                    actions < MAX_ACTIONS,
+                    tr!(
+                        "マクロの操作数が上限に達しました",
+                        "Macro action limit reached",
+                        "宏操作数已达上限",
+                        "매크로 작업 수가 한도에 도달했습니다"
+                    )
+                );
                 player.step(step)?;
                 actions += 1;
             }
@@ -457,7 +612,12 @@ pub(super) fn play_with_tabs(
                 Repeat::Count(n) if completed == n => break,
                 Repeat::End => ensure!(
                     player.text.len() - player.cursor.head < before,
-                    "対象位置が前進しないため停止しました"
+                    tr!(
+                        "対象位置が前進しないため停止しました",
+                        "Stopped because the target position did not advance",
+                        "目标位置未前进，已停止",
+                        "대상 위치가 앞으로 이동하지 않아 중단했습니다"
+                    )
                 ),
                 _ => {}
             }
@@ -466,9 +626,10 @@ pub(super) fn play_with_tabs(
     })();
     Report {
         completed,
-        reason: result
-            .err()
-            .map_or_else(|| "完了".into(), |e| e.to_string()),
+        reason: result.err().map_or_else(
+            || tr!("完了", "Done", "已完成", "완료").into(),
+            |e| e.to_string(),
+        ),
     }
 }
 

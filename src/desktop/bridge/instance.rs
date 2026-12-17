@@ -41,8 +41,12 @@ pub fn start(
     let guard = match lock(&dir, APP, "lock") {
         Ok(Some(guard)) => guard,
         Ok(None) => {
-            forward(&dir, paths)
-                .context("起動中の nisaba に渡せません。開いている画面を確認してください")?;
+            forward(&dir, paths).context(tr!(
+                "起動中の nisaba に渡せません。開いている画面を確認してください",
+                "Could not pass files to the running instance of nisaba. Check the open window.",
+                "无法将文件传递给运行中的 nisaba。请检查已打开的窗口。",
+                "실행 중인 nisaba로 파일을 보낼 수 없습니다. 열린 창을 확인하세요."
+            ))?;
             return Ok(Start::Forwarded);
         }
         Err(e) => return Ok(Start::Unavailable(e)),
@@ -124,7 +128,12 @@ fn forward(dir: &Path, paths: &[PathBuf]) -> Result<()> {
     let bytes = serde_json::to_vec(&paths)?;
     ensure!(
         bytes.len() <= MAX_BATCH,
-        "選択が多すぎます。分けて開いてください"
+        tr!(
+            "選択が多すぎます。分けて開いてください",
+            "Too many items selected. Open in smaller groups.",
+            "选择的项目过多。请分批打开。",
+            "선택한 항목이 너무 많습니다. 나누어 여세요."
+        )
     );
     let started = Instant::now();
     let mut session = loop {
@@ -139,7 +148,12 @@ fn forward(dir: &Path, paths: &[PathBuf]) -> Result<()> {
     session.write(b"open-v1/paths", &bytes, MAX_BATCH)?;
     ensure!(
         session.get::<bool>(b"open-v1/accepted")?,
-        "開く操作を受け付けられませんでした"
+        tr!(
+            "開く操作を受け付けられませんでした",
+            "Could not accept the open request",
+            "无法接受打开请求",
+            "열기 요청을 수락하지 못했습니다"
+        )
     );
     Ok(())
 }

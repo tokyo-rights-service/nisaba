@@ -194,9 +194,14 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
                     "operations",
                     "ellipsis",
                     if item.dir {
-                        "フォルダの操作"
+                        tr!(
+                            "フォルダの操作",
+                            "Folder actions",
+                            "文件夹操作",
+                            "폴더 작업"
+                        )
                     } else {
-                        "ファイルの操作"
+                        tr!("ファイルの操作", "File actions", "文件操作", "파일 작업")
                     },
                     Menu(path.clone(), item.dir),
                     MUTED,
@@ -207,9 +212,19 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
                         "favorite",
                         if item.favorite { "star-filled" } else { "star" },
                         if item.favorite {
-                            "お気に入りから外す"
+                            tr!(
+                                "お気に入りから外す",
+                                "Remove from favorites",
+                                "从收藏夹中移除",
+                                "즐겨찾기에서 제거"
+                            )
                         } else {
-                            "お気に入りに追加"
+                            tr!(
+                                "お気に入りに追加",
+                                "Add to favorites",
+                                "添加到收藏夹",
+                                "즐겨찾기에 추가"
+                            )
                         },
                         Work(W::Favorite(path.clone())),
                         if item.favorite { 0xba7310 } else { MUTED },
@@ -220,7 +235,12 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
                     d.child(action(
                         "remove",
                         "x",
-                        "フォルダ一覧から外す",
+                        tr!(
+                            "フォルダ一覧から外す",
+                            "Remove from folder list",
+                            "从文件夹列表中移除",
+                            "폴더 목록에서 제거"
+                        ),
                         Work(W::Remove(path.clone())),
                         MUTED,
                         false,
@@ -230,7 +250,12 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
                     d.child(action(
                         "folder-error",
                         "circle-dot",
-                        "エラーの詳細",
+                        tr!(
+                            "エラーの詳細",
+                            "Error details",
+                            "错误详情",
+                            "오류 세부 정보"
+                        ),
                         Error(message.clone()),
                         BROWN,
                         true,
@@ -265,7 +290,7 @@ pub(crate) fn panel<T: Host>(
                 .flex_1()
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child("フォルダ"),
+                .child(tr!("フォルダ", "Folders", "文件夹", "폴더")),
         )
         .child(control(
             cx,
@@ -275,7 +300,16 @@ pub(crate) fn panel<T: Host>(
             Work(W::Add),
             MUTED,
         ))
-        .child(tool("refresh-cw", "フォルダツリーを更新", W::Refresh));
+        .child(tool(
+            "refresh-cw",
+            tr!(
+                "フォルダツリーを更新",
+                "Refresh folder tree",
+                "刷新文件夹树",
+                "폴더 트리 새로 고침"
+            ),
+            W::Refresh,
+        ));
     let search = div()
         .mx_2()
         .mb_2()
@@ -289,9 +323,21 @@ pub(crate) fn panel<T: Host>(
         .flex()
         .items_center()
         .child(icon("search", 14., MUTED))
-        .child(div().pl_1().text_xs().text_color(rgb(MUTED)).child("絞込"))
+        .child(
+            div()
+                .pl_1()
+                .text_xs()
+                .text_color(rgb(MUTED))
+                .child(tr!("絞込", "Filter", "筛选", "필터")),
+        )
         .child(div().flex_1().h_full().min_w_0().child(filter.clone()))
-        .when(filtered, |d| d.child(tool("x", "絞り込みを解除", W::Clear)));
+        .when(filtered, |d| {
+            d.child(tool(
+                "x",
+                tr!("絞り込みを解除", "Clear filter", "清除筛选", "필터 지우기"),
+                W::Clear,
+            ))
+        });
     let footer = div()
         .flex_shrink_0()
         .border_t_1()
@@ -299,7 +345,12 @@ pub(crate) fn panel<T: Host>(
         .text_color(rgb(MUTED))
         .text_xs()
         .when(tree.loading > 0, |d| {
-            d.child(div().px_3().py_1().child("フォルダを読み込み中…"))
+            d.child(div().px_3().py_1().child(tr!(
+                "フォルダを読み込み中…",
+                "Loading folders…",
+                "正在加载文件夹…",
+                "폴더 불러오는 중…"
+            )))
         })
         .when(!notice.is_empty(), |d| {
             d.child(
@@ -317,8 +368,26 @@ pub(crate) fn panel<T: Host>(
                 .px_2()
                 .py_1()
                 .when(host.active_path().is_some(), |d| {
-                    d.child(tool("locate", "現在のファイルを表示", W::Reveal))
-                        .child(tool("copy", "ファイルのパスをコピー", W::CopyPath))
+                    d.child(tool(
+                        "locate",
+                        tr!(
+                            "現在のファイルを表示",
+                            "Reveal current file",
+                            "显示当前文件",
+                            "현재 파일 표시"
+                        ),
+                        W::Reveal,
+                    ))
+                    .child(tool(
+                        "copy",
+                        tr!(
+                            "ファイルのパスをコピー",
+                            "Copy file path",
+                            "复制文件路径",
+                            "파일 경로 복사"
+                        ),
+                        W::CopyPath,
+                    ))
                 })
                 .child(
                     div()
@@ -351,22 +420,35 @@ pub(crate) fn panel<T: Host>(
                 .text_sm()
                 .text_color(rgb(MUTED))
                 .child(if filtered {
-                    "一致するファイルがありません。"
+                    tr!(
+                        "一致するファイルがありません。",
+                        "No matching files.",
+                        "没有匹配的文件。",
+                        "일치하는 파일이 없습니다."
+                    )
                 } else {
-                    "上のフォルダ追加ボタンか、ドロップで開けます。"
+                    tr!(
+                        "上のフォルダ追加ボタンか、ドロップで開けます。",
+                        "Use Add Folder above or drop a folder here.",
+                        "点击上方的添加文件夹按钮，或将文件夹拖到此处。",
+                        "위의 폴더 추가 버튼을 누르거나 여기에 폴더를 놓으세요."
+                    )
                 }),
         );
     } else {
         pane = pane.child(
-            aux_list::rows(
-                "folders",
-                tree.rows.len(),
-                cx.processor(|s, range: Range<usize>, _, cx| {
-                    range.map(|i| row(s, i, cx)).collect()
-                }),
-            )
-            .track_scroll(&tree.scroll)
-            .on_scroll(cx.listener(|s, _, _, cx| s.layout_changed(cx))),
+            // Leave the resize handle accessible beside the list track.
+            div().flex().flex_col().flex_1().min_h_0().pr(px(6.)).child(
+                aux_list::rows(
+                    "folders",
+                    tree.rows.len(),
+                    cx.processor(|s, range: Range<usize>, _, cx| {
+                        range.map(|i| row(s, i, cx)).collect()
+                    }),
+                )
+                .track_scroll(&tree.scroll)
+                .on_scroll(cx.listener(|s, _, _, cx| s.layout_changed(cx))),
+            ),
         );
     }
     pane.child(footer).child(
