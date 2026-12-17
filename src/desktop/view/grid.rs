@@ -231,11 +231,12 @@ fn column_scrollbar(cols: Columns, width: f32, cx: &Context<Editor>) -> Div {
 }
 
 fn label(mut col: usize) -> String {
+    let number = col + 1;
     let mut name = String::new();
     loop {
         name.insert(0, (b'A' + (col % 26) as u8) as char);
         if col < 26 {
-            return name;
+            return format!("{number}({name})");
         }
         col = col / 26 - 1;
     }
@@ -971,11 +972,18 @@ mod tests {
     }
 
     #[test]
-    fn column_titles_and_previews_are_bounded() {
+    fn column_titles_pair_one_based_numbers_with_letters() {
         assert_eq!(
-            [0, 25, 26, 51, 52, 701, 702].map(label),
-            ["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]
+            [0, 1, 2, 25, 26, 51, 52, 701, 702].map(label),
+            [
+                "1(A)", "2(B)", "3(C)", "26(Z)", "27(AA)", "52(AZ)", "53(BA)", "702(ZZ)",
+                "703(AAA)"
+            ]
         );
+    }
+
+    #[test]
+    fn cell_previews_are_bounded() {
         assert_eq!(display("a\r\nb\tc"), "a↵b⇥c");
         assert_eq!(display(&"麦".repeat(200)), format!("{}…", "麦".repeat(170)));
     }

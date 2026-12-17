@@ -1,15 +1,12 @@
 # nisaba user guide
 
-nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. Start with [installation and checksum verification](Installation.md) for [Windows preview 0.1.0-preview.5](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.5).
+nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. Start with [installation and checksum verification](Installation.md) for [Windows preview 0.1.0-preview.6](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.6).
 
 **Use copies of trusted, non-sensitive files.** The editor can overwrite files. [Recovery](Recovery.md) can store unsaved text and paths locally in plain text. The preview uses unsigned installers and manual updates.
 
-## New in preview 5
+## New in preview 6
 
-- **Scroll continuously through [large files](Large-files.md#scroll-through-a-large-file).** Scroll or move the cursor toward either end of the current range to reveal more text or CSV and TSV rows. Each split pane and window keeps its own position.
-- **Jump to a line with [Ctrl+G](Large-files.md#go-to-a-line).** In the main pane of either window, enter a line number anywhere in the text loaded so far.
-- **Keep folder names in view.** Scrolling vertically in the [folder sidebar](Files-and-windows.md#folders-and-tabs) now preserves its horizontal position.
-- **Security fixes.** nisaba now uses a common API for OS-generated connection keys and applies stricter checks to incoming messages when opening files from another instance or exchanging data with [seere](Using-seere.md). Existing version 1 connections remain compatible.
+In [CSV and TSV tables](CSV-and-TSV.md#read-column-headings), the default headings now show both the number and the letters of each column, from `1(A)` and `2(B)` through `26(Z)`, `27(AA)` and beyond. Scrolling sideways keeps the original numbers. If you choose **Edit → Toggle table header** to use the first row as headings, only blank or missing names get the default labels.
 
 ## Display language and scrolling
 
@@ -19,6 +16,7 @@ nisaba edits local text files and shows structured views of CSV, TSV, Markdown a
 ## Working with files and panes
 
 - [Open a text file as a table](CSV-and-TSV.md#detect-tables-in-text-files). nisaba detects CSV and TSV data in `.txt` files and files without an extension.
+- [Scroll through a large file](Large-files.md#scroll-through-a-large-file) or press **Ctrl+G** to jump to a line in the text loaded so far.
 - [Scroll a pane horizontally](Files-and-windows.md#horizontal-scrolling). Drag the bar under long lines, Markdown tables, JSON trees, tab strips or search results. Other panes stay in place.
 - [Resize the folder sidebar](Files-and-windows.md#folders-and-tabs) by dragging its right edge. The width buttons at the bottom are gone.
 
@@ -46,7 +44,7 @@ id,item,quantity
 ```
 
 1. Press **Ctrl+Shift+P**, type `view.csv` and press **Enter**. Choose **Split**.
-2. Find the row with ID `00123`. The quoted comma in `"Bread, rye"` belongs to the item name. The quantity **12** should be in the third column.
+2. Find the row with ID `00123`. The quoted comma in `"Bread, rye"` belongs to the item name. The quantity **12** should be in the third column, labeled `3(C)` by default.
 3. Double-click **12**, replace it with **15**, and press **Ctrl+Enter** or choose **Apply**. The original text now reads `00123,"Bread, rye",15`. The leading zeros and quotes are still there.
 4. Press **Ctrl+Z** once to restore the original row. To keep a copy, press **Ctrl+Shift+S** and choose a new filename ending in `.csv`.
 

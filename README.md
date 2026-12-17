@@ -8,23 +8,22 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## Windows preview
 
-[Version 0.1.0-preview.5](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.5) includes continuous scrolling for large files and security fixes for local file transfers. Choose the installer for your processor. Setup uses your Windows display language when supported.
+[Version 0.1.0-preview.6](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.6) adds numbered column headings for CSV and TSV tables. Choose the installer for your processor. Setup uses your Windows display language when supported.
 
 | Computer | Installer |
 | --- | --- |
-| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.5/nisaba-0.1.0-preview.5-windows-x64-setup.exe) |
-| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.5/nisaba-0.1.0-preview.5-windows-arm64-setup.exe) |
+| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/nisaba-0.1.0-preview.6-windows-x64-setup.exe) |
+| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/nisaba-0.1.0-preview.6-windows-arm64-setup.exe) |
 
-Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.5/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
+Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
 
 **Try the preview with disposable copies of non-sensitive files.** Saving can overwrite the original. Keep backups and avoid simultaneous writes from another program. Experimental [session recovery](wiki/Recovery.md) stores unsaved text and paths locally in plain text by default. Saved macros can also contain text you typed or pasted.
 
-## New in preview 5
+## New in preview 6
 
-- **Scroll continuously through [large files](wiki/Large-files.md#scroll-through-a-large-file).** Scroll or move the cursor toward either end of the current range to reveal more text or CSV and TSV rows. Each split pane and window keeps its own position.
-- **Jump to a line with [Ctrl+G](wiki/Large-files.md#go-to-a-line).** In the main pane of either window, enter a line number anywhere in the text loaded so far.
-- **Keep folder names in view.** Scrolling vertically in the [folder sidebar](wiki/Files-and-windows.md#folders-and-tabs) now preserves its horizontal position.
-- **Security fixes.** nisaba now uses a common API for OS-generated connection keys and applies stricter checks to incoming messages when opening files from another instance or exchanging data with [seere](wiki/Using-seere.md). Existing version 1 connections remain compatible.
+[CSV and TSV column headings](wiki/CSV-and-TSV.md#read-column-headings) now pair each column number with its letter code, starting at `1(A)` and `2(B)`. Scroll right past `26(Z)` to find `27(AA)`. The numbers stay tied to the original columns in **Split** and **Table** views.
+
+If you use the first row as a header, nisaba keeps your column names and shows the numbered labels only for blank or missing headings. These labels never change the file.
 
 ## Display language and scrolling
 
@@ -34,13 +33,14 @@ Both installers are **unsigned**. Windows may warn about an unknown publisher or
 ## Working with files and panes
 
 - Open a `.txt` file or a file without an extension. If nisaba [detects CSV or TSV](wiki/CSV-and-TSV.md#detect-tables-in-text-files), the table opens alongside the source. You can change the format under **View → Document format**.
+- [Scroll through large files](wiki/Large-files.md#scroll-through-a-large-file) or press **Ctrl+G** to jump to a line in the text loaded so far.
 - [Scroll horizontally](wiki/Files-and-windows.md#horizontal-scrolling) through long lines, wide Markdown tables, JSON trees, tabs and search results. Each pane scrolls independently in both the main window and separate windows.
 - [Drag the right edge of the folder sidebar](wiki/Files-and-windows.md#folders-and-tabs) to resize it. This replaces the − and ＋ buttons at the bottom of the sidebar.
 
 ## Try a cell edit
 
 1. Download [bakery.tsv](site/examples/bakery.tsv) with GitHub's **Download raw file** button. Open the copy with **Ctrl+O**. If prompted, choose UTF-8.
-2. Select **Split** to show the source and table together. Find the walnut rolls in the third data row and double-click **24** in the second column.
+2. Select **Split** to show the source and table together. Find the walnut rolls in the third data row and double-click **24** in the second column, labeled `2(B)` by default.
 3. Replace it with **28** and press **Ctrl+Enter** to apply. Check the same row in the source. **Ctrl+Z** restores the previous quantity.
 4. Follow the [illustrated guide](https://nisaba.rights.tokyo/guide-en) to explore the walnut roll recipe as [Markdown](site/examples/recipe.md) or [JSON](site/examples/bread.json). Each sample is an independent file.
 

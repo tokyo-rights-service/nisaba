@@ -22,6 +22,12 @@ The switch at the right of the toolbar changes the view within this tab. The spl
 
 In **Split** and **Table**, a horizontal scrollbar appears below the table when the columns exceed the available width. Drag the thumb or click the track to move through columns without changing the selected cell. The headings move with the cells and the row numbers stay in place. The bar follows the table’s width as you resize the window. The source pane and the cell editor each have a [horizontal scrollbar](Files-and-windows.md#horizontal-scrolling) for long lines.
 
+## Read column headings
+
+In **Split** and **Table**, nisaba numbers columns from the left edge of the file. The first two headings are `1(A)` and `2(B)`. After `26(Z)` comes `27(AA)`. If you scroll horizontally until `27(AA)` is the first visible column, it still has number 27. Use **27** for a [column search](Search-and-macros.md).
+
+Choose **Edit → Toggle table header** to use the first row as column names for this tab. That row remains part of the table and you can still edit it. For example, if the first row is `Name,,Type` and a later row has four fields, the headings are `Name`, `2(B)`, `Type` and `4(D)`. nisaba supplies labels for the blank second field and the missing fourth field without writing them into the file.
+
 ## Change a value
 
 Click a cell to select its source text, including quotes. Use the arrow keys to move, Home or End to reach the first or last column, and the arrows below the table to page through columns. Press Enter or F2 to edit. Use Ctrl+Enter to apply a cell edit or Escape to cancel. While editing, Enter inserts a line break. Open the cell editor before cutting or pasting. Press **Escape** from the grid to return to the source. In table-only mode this brings back split view.
@@ -29,7 +35,7 @@ Click a cell to select its source text, including quotes. Use the arrow keys to 
 ## Handle missing columns and irregular rows
 
 - A slash on a shaded background marks a missing field. Applying an edit adds the required delimiters. Blank fields already present in the file stay blank.
-- Under **Edit**, **Toggle table header** uses the first row for column names and keeps it editable. **Toggle simple delimiters** treats quotes as literal characters and each physical line as a record. It rejects new values containing delimiters or line breaks. Both switches are per tab and leave the source unchanged.
+- **Edit → Toggle simple delimiters** treats quotes as literal characters and each physical line as a record. It rejects new values containing delimiters or line breaks. This setting applies to the current tab and leaves the source unchanged.
 - Column searches follow the current quote setting. Turn off **Simple delimiters** before using a compatible seere build or recording table steps. During macro recording a single click opens the cell editor.
 
 An unclosed quote can hide later rows from the table. Inspect the source around the reported line. Only switch to simple delimiters if quotes are part of the data. For example, a CSV field containing `"Bread, rye"` normally occupies one column. In simple mode, the comma starts a new column.

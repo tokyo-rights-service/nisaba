@@ -1,6 +1,6 @@
 # Install the Windows preview
 
-[Version 0.1.0-preview.5](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.5) supports English, Japanese, Simplified Chinese and Korean in both the installer and the editor. Setup picks a language based on your Windows display language. You can [change the editor language](Settings-and-shortcuts.md#change-the-display-language) after installation.
+[Version 0.1.0-preview.6](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.6) supports English, Japanese, Simplified Chinese and Korean in both the installer and the editor. Setup picks a language based on your Windows display language. You can [change the editor language](Settings-and-shortcuts.md#change-the-display-language) after installation.
 
 **Both installers are unsigned.** Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. If your device policy blocks the app, skip this preview. Use trusted test data and keep backups. Editing and saving can overwrite files. Recovery is experimental.
 
@@ -10,24 +10,24 @@ Look for **System type** under **Settings → System → About**. Choose the ins
 
 | System type | Download |
 | --- | --- |
-| x64-based processor (Intel or AMD) | [Windows x64 setup](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.5/nisaba-0.1.0-preview.5-windows-x64-setup.exe) |
-| ARM-based processor (Windows on Arm) | [Windows ARM64 setup](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.5/nisaba-0.1.0-preview.5-windows-arm64-setup.exe) |
+| x64-based processor (Intel or AMD) | [Windows x64 setup](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/nisaba-0.1.0-preview.6-windows-x64-setup.exe) |
+| ARM-based processor (Windows on Arm) | [Windows ARM64 setup](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/nisaba-0.1.0-preview.6-windows-arm64-setup.exe) |
 
-Each installer checks the PC's native architecture. On Windows on Arm, choose ARM64 even if you can run x64 apps. See the [release notes](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.5) for the checks performed on these installers.
+Each installer checks the PC's native architecture. On Windows on Arm, choose ARM64 even if you can run x64 apps. See the [release notes](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.6) for the checks performed on these installers.
 
 Startup and session restoration were tested on Windows on Arm with the ARM64 build and the x64 build under emulation. Native x64 installation, macOS and Japanese IME testing are still pending.
 
 ## Check the download
 
-1. Save the installer and [SHA256SUMS](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.5/SHA256SUMS) in the same folder.
+1. Save the installer and [SHA256SUMS](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/SHA256SUMS) in the same folder.
 2. In PowerShell, open that folder and run the command for the installer you chose.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\nisaba-0.1.0-preview.5-windows-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\nisaba-0.1.0-preview.6-windows-x64-setup.exe
 ```
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\nisaba-0.1.0-preview.5-windows-arm64-setup.exe
+Get-FileHash -Algorithm SHA256 .\nisaba-0.1.0-preview.6-windows-arm64-setup.exe
 ```
 
 3. Compare the entire hash against the line for the same filename in `SHA256SUMS`. Uppercase and lowercase letters are equivalent. If the values differ, stop and download the files again from the same release. This comparison checks the file against the published checksum. The preview has no publisher signature.

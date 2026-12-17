@@ -80,7 +80,7 @@ With the WSL environment above, the Rust documentation component (including COPY
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/nisaba"
 bash packaging/windows/package.sh arm64
 bash packaging/windows/package.sh x64
-cd builds/0.1.0-preview.5
+cd builds/0.1.0-preview.6
 cat *.exe.sha256 > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```

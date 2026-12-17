@@ -58,6 +58,7 @@
           <li>In the walnut roll row (<span lang="ja">くるみの丸パン</span>), double-click <code>24</code> and replace it with <code>28</code>.</li>
           <li>Press <kbd>Ctrl+Enter</kbd> to apply. Choose <b>Split</b> and check that the tabs on either side of 28 are still there in the source.</li>
         </ol>
+        <p>Column numbers stay the same as you scroll sideways. Choose <b>Edit → Toggle table header</b> to use the first row as column names. In this example, <code>2(B)</code> becomes <span lang="ja">仕込数</span> (batch size). Columns with a blank or missing header keep their number and letters.</p>
         <p>When nisaba detects CSV or TSV data in a <code>.txt</code> file or a file without an extension, it opens the source and table side by side. If the format is unclear, it opens plain text. Choose <b>View → Document format</b> to switch.</p>
       </div>
       <a class="screen" href="screens/standard-menu.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="Bakery production sheet with the walnut roll row selected"></a>
@@ -111,7 +112,6 @@
     </section>
     <section class="inner tips" id="install">
       <h2>Install and update</h2>
-      <p>This release strengthens local communication with seere and with an already running copy of nisaba. The app uses the operating system’s random number generator for authentication keys and checks the format of incoming messages more strictly.</p>
       <p>In Windows, open Settings → System → About and check System type. Choose x64 for an x64-based processor or ARM64 for an Arm-based processor.</p>
       <p>The installers are unsigned. Windows may warn you or block the installation. Keep Windows protections enabled. Test the preview with copies of trusted, non-sensitive files.</p>
       <p>Run the installer for your processor and start nisaba from the Start menu. Updates are manual. Save your work, close nisaba, then review the notes on GitHub Releases and install the new version.</p>

@@ -58,6 +58,7 @@
           <li>在核桃面包（<span lang="ja">くるみの丸パン</span>）这一行双击 <code>24</code>，改为 <code>28</code>。</li>
           <li>按 <kbd>Ctrl+Enter</kbd> 应用更改。选择“<b>拆分</b>”，检查源文本中 28 前后的制表符是否仍在。</li>
         </ol>
+        <p>横向滚动时，列编号保持不变。选择“<b>编辑 → 切换表头</b>”可将首行用作列名。在此示例中，<code>2(B)</code> 会变为“<span lang="ja">仕込数</span>”（备货量）。如果首行中某列为空或缺失，该列仍显示编号和字母。</p>
         <p>如果在 <code>.txt</code> 文件或没有扩展名的文件中识别出 CSV 或 TSV 数据，nisaba 会并排显示源文本和表格。如果无法确定格式，则只显示源文本。可通过“<b>视图 → 文档格式</b>”切换格式。</p>
       </div>
       <a class="screen" href="screens/standard-menu.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="选中核桃面包所在行的备货表"></a>
@@ -111,7 +112,6 @@
     </section>
     <section class="inner tips" id="install">
       <h2>安装与更新</h2>
-      <p>此版本加强了与 seere 联动以及向已运行的 nisaba 传递文件时的本地通信安全。应用使用操作系统的随机数生成器生成认证密钥，并更严格地检查收到的消息格式。</p>
       <p>在 Windows 的“设置”→“系统”→“系统信息”中查看“系统类型”。基于 x64 的处理器请选择 x64，基于 Arm 的处理器请选择 ARM64。</p>
       <p>安装程序尚未签名，Windows 可能会显示警告或阻止安装。请保持 Windows 安全防护开启。 请使用可信、不含敏感信息的测试文件副本试用。</p>
       <p>运行适合您处理器的安装程序，然后从“开始”菜单启动 nisaba。预览版需要手动更新。请先保存文件并退出应用，再到 GitHub Releases 查看发行说明，安装新版本。</p>
