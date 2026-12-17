@@ -78,6 +78,7 @@ pub enum Request {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Reply {
     Opened { existing: bool, positioned: bool },
     Attention(String),
@@ -196,9 +197,49 @@ struct Envelope {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Response {
     id: Token,
     result: Reply,
+}
+
+// Only these protocol schemas and the two single-instance messages can be
+// decoded. The type determines the authenticated label and allocation bound.
+trait Control: Serialize + DeserializeOwned {
+    const LABEL: &'static [u8];
+    const LIMIT: usize = CONTROL_LIMIT;
+    fn valid_shape(text: &str) -> bool {
+        // Serde also accepts positional arrays in place of named fields,
+        // including inside enum variants. The only array in a v1 object
+        // is its top-level 32-byte ID. Ignore brackets inside JSON strings.
+        if !text.starts_with('{') || !text.ends_with('}') {
+            return false;
+        }
+        let mut quoted = false;
+        let mut bytes = text.bytes();
+        let mut array = false;
+        while let Some(byte) = bytes.next() {
+            match byte {
+                b'\\' if quoted => {
+                    bytes.next();
+                }
+                b'"' => quoted = !quoted,
+                b'[' if !quoted && array => return false,
+                b'[' if !quoted => array = true,
+                _ => {}
+            }
+        }
+        !quoted
+    }
+}
+impl Control for Capabilities {
+    const LABEL: &'static [u8] = b"capabilities";
+}
+impl Control for Envelope {
+    const LABEL: &'static [u8] = b"request";
+}
+impl Control for Response {
+    const LABEL: &'static [u8] = b"reply";
 }
 
 pub struct Incoming {
@@ -212,33 +253,18 @@ impl Incoming {
 }
 
 fn random() -> Result<Token> {
-    let mut bytes = [0; 32];
-    #[cfg(unix)]
-    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    #[cfg(windows)]
-    {
-        #[link(name = "bcrypt")]
-        unsafe extern "system" {
-            fn BCryptGenRandom(
-                handle: *mut std::ffi::c_void,
-                buf: *mut u8,
-                size: u32,
-                flags: u32,
-            ) -> i32;
-        }
-        // BCRYPT_USE_SYSTEM_PREFERRED_RNG accepts a null algorithm handle.
-        let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), 32, 2) };
-        ensure!(
-            status == 0,
-            tr!(
-                "連携用の乱数を作成できません",
-                "Could not generate a random number for integration",
-                "无法生成集成所需的随机数",
-                "연동에 필요한 난수를 생성할 수 없습니다"
-            )
-        );
-    }
-    Ok(bytes)
+    // The OS must initialize every byte before a key, nonce or request ID
+    // can be returned. No fallback value is available on entropy failure.
+    let mut storage = [std::mem::MaybeUninit::uninit(); 32];
+    let bytes = getrandom::fill_uninit(&mut storage).map_err(|_| {
+        anyhow::anyhow!(tr!(
+            "連携用の乱数を作成できません",
+            "Could not generate a random number for integration",
+            "无法生成集成所需的随机数",
+            "연동에 필요한 난수를 생성할 수 없습니다"
+        ))
+    })?;
+    Ok(Token::try_from(&*bytes)?)
 }
 
 #[cfg(unix)]
@@ -569,7 +595,7 @@ impl Session {
         );
         Ok(bytes)
     }
-    fn put(&mut self, label: &[u8], value: &impl Serialize) -> Result<()> {
+    fn put<T: Control>(&mut self, value: &T) -> Result<()> {
         let bytes = serde_json::to_vec(value).map_err(|_| {
             anyhow::anyhow!(tr!(
                 "連携要求を変換できません",
@@ -578,17 +604,27 @@ impl Session {
                 "연동 요청을 변환할 수 없습니다"
             ))
         })?;
-        self.write(label, &bytes, CONTROL_LIMIT)
+        self.write(T::LABEL, &bytes, T::LIMIT)
     }
-    fn get<T: DeserializeOwned>(&mut self, label: &[u8]) -> Result<T> {
-        serde_json::from_slice(&self.read(label, CONTROL_LIMIT)?).map_err(|_| {
+    fn get<T: Control>(&mut self) -> Result<T> {
+        // read caps the length before allocation and verifies the HMAC.
+        let bytes = self.read(T::LABEL, T::LIMIT)?;
+        let invalid = || {
             anyhow::anyhow!(tr!(
                 "連携データの形式が不正です",
                 "Invalid integration data format",
                 "集成数据格式无效",
                 "연동 데이터 형식이 잘못되었습니다"
             ))
-        })
+        };
+        let text = std::str::from_utf8(&bytes).map_err(|_| invalid())?;
+        if !T::valid_shape(text.trim_ascii()) {
+            return Err(invalid());
+        }
+        let mut decoder = serde_json::Deserializer::from_str(text);
+        let value = T::deserialize(&mut decoder).map_err(|_| invalid())?;
+        decoder.end().map_err(|_| invalid())?;
+        Ok(value)
     }
 }
 
@@ -675,21 +711,18 @@ impl Worker {
     fn handle(&mut self, stream: TcpStream) -> Result<()> {
         let mut session = Session::begin(stream, &self.secret, true)?;
         session.read(b"hello", 0)?;
-        session.put(
-            b"capabilities",
-            &Capabilities {
-                protocol: PROTOCOL.to_owned(),
-                app: self.app,
-                open: true,
-                saved: self.app == App::Seere,
-                copy_limit: COPY_LIMIT,
-            },
-        )?;
+        session.put(&Capabilities {
+            protocol: PROTOCOL.to_owned(),
+            app: self.app,
+            open: true,
+            saved: self.app == App::Seere,
+            copy_limit: COPY_LIMIT,
+        })?;
         let Envelope {
             id,
             from,
             mut request,
-        } = session.get(b"request")?;
+        } = session.get()?;
         ensure!(
             from == self.app.peer(),
             tr!(
@@ -711,7 +744,7 @@ impl Worker {
         }
         request.validate(from)?;
         if let Some(previous) = self.results.iter().find(|r| r.id == id) {
-            return session.put(b"reply", previous);
+            return session.put(previous);
         }
         let (response, rx) = mpsc::channel();
         let result = if self.tx.try_send(Incoming { request, response }).is_ok() {
@@ -761,7 +794,7 @@ impl Worker {
             self.results.pop_front();
         }
         self.results.push_back(Response { id, result });
-        session.put(b"reply", self.results.back().unwrap())
+        session.put(self.results.back().unwrap())
     }
 }
 
@@ -769,7 +802,7 @@ fn exchange(endpoint: &Endpoint, request: &Envelope) -> Result<Reply> {
     let stream = TcpStream::connect_timeout(&endpoint.address(), SHORT)?;
     let mut session = Session::begin(stream, &endpoint.key, false)?;
     session.write(b"hello", &[], 0)?;
-    let caps: Capabilities = session.get(b"capabilities")?;
+    let caps: Capabilities = session.get()?;
     ensure!(
         caps.app == request.from.peer() && caps.protocol == PROTOCOL,
         tr!(
@@ -801,12 +834,12 @@ fn exchange(endpoint: &Endpoint, request: &Envelope) -> Result<Reply> {
         Request::Saved { .. } if !caps.saved => return Ok(Reply::Ignored),
         _ => {}
     }
-    session.put(b"request", request)?;
+    session.put(request)?;
     if let Request::Copy { text, .. } = &request.request {
         session.write(b"copy", text.as_bytes(), COPY_LIMIT)?;
     }
     session.stream.set_read_timeout(Some(RESPONSE + SHORT))?;
-    let response: Response = session.get(b"reply")?;
+    let response: Response = session.get()?;
     ensure!(
         response.id == request.id,
         tr!(
@@ -1112,6 +1145,98 @@ mod tests {
             ensure!(start.elapsed() < SHORT, "No incoming request");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn independent_endpoint_keys_and_session_nonces() -> Result<()> {
+        let key = random()?;
+        assert!(key.iter().any(|&b| b != 0));
+        assert_ne!(key, random()?);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let connection = || -> Result<Token> {
+            let stream = TcpStream::connect(listener.local_addr()?)?;
+            let socket = listener.accept()?.0;
+            let peer = thread::spawn(move || Session::begin(socket, &key, true));
+            let session = Session::begin(stream, &key, false)?;
+            assert_eq!(session.context, peer.join().unwrap()?.context);
+            Ok(session.context)
+        };
+        assert_ne!(connection()?, connection()?);
+        Ok(())
+    }
+
+    #[test]
+    fn authenticated_control_frames_require_a_single_strict_reply() -> Result<()> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let context = random()?;
+        let mut peer = Session {
+            stream: TcpStream::connect(listener.local_addr()?)?,
+            context,
+        };
+        let mut client = Session {
+            stream: listener.accept()?.0,
+            context,
+        };
+        client.stream.set_read_timeout(Some(SHORT))?;
+        let id = random()?;
+        let opened = serde_json::json!({"Opened": {"existing": true, "positioned": false}});
+        let valid = serde_json::json!({"id": id, "result": opened});
+        let mut extra = valid.clone();
+        extra["unknown"] = true.into();
+        let mut nested = valid.clone();
+        nested["result"]["Opened"]["unknown"] = false.into();
+        let positional = serde_json::json!([id, opened]);
+        peer.write(b"reply", valid.to_string().as_bytes(), CONTROL_LIMIT)?;
+        let reply: Response = client.get()?;
+        assert_eq!(reply.id, id);
+        assert!(matches!(
+            reply.result,
+            Reply::Opened {
+                existing: true,
+                positioned: false
+            }
+        ));
+        let message = r#"Path "C:\[files]\" contains [brackets] and 麦"#;
+        peer.put(&Response {
+            id,
+            result: Reply::Attention(message.into()),
+        })?;
+        assert!(
+            matches!(client.get::<Response>()?.result, Reply::Attention(text) if text == message)
+        );
+        let mut accepted = Vec::new();
+        for (case, payload) in [
+            ("extra field", extra.to_string()),
+            ("nested field", nested.to_string()),
+            ("positional array", positional.to_string()),
+            (
+                "nested array",
+                serde_json::json!({"id": id, "result": {"Opened": [true,false]}}).to_string(),
+            ),
+            ("trailing data", format!("{valid} {{}}")),
+            ("empty", String::new()),
+        ] {
+            peer.write(b"reply", payload.as_bytes(), CONTROL_LIMIT)?;
+            if client.get::<Response>().is_ok() {
+                accepted.push(case);
+            }
+        }
+        peer.write(b"reply", b"{\"id\":\xFF}", CONTROL_LIMIT)?;
+        assert!(client.get::<Response>().is_err());
+        peer.write(b"request", valid.to_string().as_bytes(), CONTROL_LIMIT)?;
+        assert!(client.get::<Response>().is_err());
+        let envelope = serde_json::json!({"id": id, "from": "Seere",
+            "request": {"Copy": [",", true]}});
+        peer.write(b"request", envelope.to_string().as_bytes(), CONTROL_LIMIT)?;
+        assert!(client.get::<Envelope>().is_err());
+        peer.stream
+            .write_all(&((CONTROL_LIMIT + 1) as u32).to_be_bytes())?;
+        assert!(client.get::<Response>().is_err());
+        assert!(
+            accepted.is_empty(),
+            "Unexpected accepted frames: {accepted:?}"
+        );
+        Ok(())
     }
 
     fn sample() -> Request {

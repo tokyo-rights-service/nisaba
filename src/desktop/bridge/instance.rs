@@ -6,6 +6,22 @@ pub const DIRECTORY: &str = "open-v1";
 const APP: App = App::Nisaba;
 const MAX_BATCH: usize = 1024 * 1024;
 
+impl Control for Vec<std::ffi::OsString> {
+    const LABEL: &'static [u8] = b"open-v1/paths";
+    const LIMIT: usize = MAX_BATCH;
+    fn valid_shape(text: &str) -> bool {
+        text.starts_with('[') && text.ends_with(']')
+    }
+}
+
+impl Control for bool {
+    const LABEL: &'static [u8] = b"open-v1/accepted";
+    const LIMIT: usize = 5;
+    fn valid_shape(text: &str) -> bool {
+        matches!(text, "true" | "false")
+    }
+}
+
 pub struct Instance {
     _guard: File,
     endpoint: Endpoint,
@@ -100,13 +116,12 @@ fn receive(
     let mut session = Session::begin(stream, secret, true)?;
     session.read(b"open-v1/hello", 0)?;
     session.write(b"open-v1/ready", &[], 0)?;
-    let names: Vec<std::ffi::OsString> =
-        serde_json::from_slice(&session.read(b"open-v1/paths", MAX_BATCH)?)?;
+    let names: Vec<std::ffi::OsString> = session.get()?;
     let paths: Vec<_> = names.into_iter().map(PathBuf::from).collect();
     let valid = paths
         .iter()
         .all(|p| p.is_absolute() && !p.as_os_str().as_encoded_bytes().contains(&0));
-    session.put(b"open-v1/accepted", &(valid && accept(paths)))
+    session.put(&(valid && accept(paths)))
 }
 
 fn connect(dir: &Path) -> Result<Session> {
@@ -145,9 +160,9 @@ fn forward(dir: &Path, paths: &[PathBuf]) -> Result<()> {
             Err(_) => thread::sleep(Duration::from_millis(50)),
         }
     };
-    session.write(b"open-v1/paths", &bytes, MAX_BATCH)?;
+    session.write(Vec::<std::ffi::OsString>::LABEL, &bytes, MAX_BATCH)?;
     ensure!(
-        session.get::<bool>(b"open-v1/accepted")?,
+        session.get::<bool>()?,
         tr!(
             "開く操作を受け付けられませんでした",
             "Could not accept the open request",
@@ -228,11 +243,8 @@ mod tests {
         assert!(start(root.path(), &[], |_| true).is_err());
         assert!(received.recv_timeout(SHORT)?.is_empty());
         let mut session = connect(&owner.dir)?;
-        session.put(
-            b"open-v1/paths",
-            &[std::ffi::OsString::from("relative.txt")],
-        )?;
-        assert!(!session.get::<bool>(b"open-v1/accepted")?);
+        session.put(&vec![std::ffi::OsString::from("relative.txt")])?;
+        assert!(!session.get::<bool>()?);
         assert!(received.try_recv().is_err());
         Ok(())
     }
