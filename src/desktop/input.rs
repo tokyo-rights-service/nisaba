@@ -7,6 +7,8 @@ mod mirror;
 pub use markup::Scrolled;
 pub use mirror::mirror_selection;
 mod multi;
+mod paging;
+pub use paging::NearEnd;
 mod selection;
 mod vertical;
 use selection::{Drag, adjacent};
@@ -412,6 +414,7 @@ pub struct Input {
     visible: Vec<Line>,
     height: Pixels,
     scroll: Point<Pixels>,
+    pending_page: Option<paging::Request>,
     horizontal_grab: Grab,
     vertical_grab: Grab,
     reveal: bool,
@@ -442,6 +445,7 @@ impl Input {
             visible: Vec::new(),
             height: px(24.),
             scroll: Point::default(),
+            pending_page: None,
             horizontal_grab: Grab::default(),
             vertical_grab: Grab::default(),
             reveal: true,
@@ -572,6 +576,7 @@ impl Input {
     // The source and page are unchanged. Preserve derived layout, inline
     // markup and search highlights, including for a reversed selection.
     pub fn restore_selection(&mut self, state: ViewState, cx: &mut Context<Self>) {
+        self.pending_page = None;
         if self.composing()
             || !self.draft.text.is_char_boundary(state.anchor)
             || !self.draft.text.is_char_boundary(state.head)
@@ -592,6 +597,7 @@ impl Input {
         cx.notify();
     }
     fn invalidate(&mut self, cx: &mut Context<Self>) {
+        self.pending_page = None;
         self.horizontal_grab.set(None);
         self.vertical_grab.set(None);
         self.matches.clear();
@@ -615,6 +621,7 @@ impl Input {
     }
 
     fn jump(&mut self, byte: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
+        self.pending_page = None;
         if !extend {
             self.draft.anchor = byte;
         }
@@ -840,6 +847,11 @@ impl Input {
                 cx.stop_propagation();
                 return;
             }
+            let boundary = if self.guides.paged && !mods.shift && selection.is_empty() {
+                self.edge_arrow(key)
+            } else {
+                None
+            };
             match key {
                 "enter" => self.replace_text_in_range(None, self.draft.newline(self.crlf), w, cx),
                 "tab" => self.replace_text_in_range(None, "\t", w, cx),
@@ -913,6 +925,20 @@ impl Input {
                     self.jump(line.hit(x), mods.shift, w, cx);
                 }
                 _ => return,
+            }
+            if motion.is_some() && !mods.shift {
+                self.approach_end(Some(matches!(key, "down" | "right" | "end")), cx);
+                // Direct jumps may land exactly on a page boundary. Apply
+                // the same key once the adjacent line becomes available.
+                if let Some(arrow) = boundary
+                    && self.awaiting_page()
+                {
+                    cx.defer_in(w, move |input, w, cx| {
+                        if input.edge_arrow(arrow).is_none() && input.can_extend() {
+                            input.single_key(arrow, mods, w, cx);
+                        }
+                    });
+                }
             }
         }
         if self.recording_source()
@@ -1130,7 +1156,11 @@ impl Render for Input {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.dragging = None),
+                cx.listener(|this, _, _, cx| {
+                    if matches!(this.dragging.take(), Some(Drag::Normal)) {
+                        this.approach_end(None, cx);
+                    }
+                }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,

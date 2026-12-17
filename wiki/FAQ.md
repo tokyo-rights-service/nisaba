@@ -2,11 +2,11 @@
 
 ## Can I switch the interface to English?
 
-Yes. In preview 4, press **Ctrl+Shift+P**, type `app.preferences` and press **Enter**. Search for `language` and select **English**. The [display language](Settings-and-shortcuts.md#change-the-display-language) changes in every open window. If you have an older preview, [update the app](Installation.md#update-or-remove) first.
+Yes. Press **Ctrl+Shift+P**, type `app.preferences` and press **Enter**. Search for `language` and select **English**. The [display language](Settings-and-shortcuts.md#change-the-display-language) changes in every open window. If the language setting is missing, [update the app](Installation.md#update-or-remove) first.
 
-## Why can I only scroll through part of a large file?
+## Why does the scrollbar change as I move through a large file?
 
-The [vertical scrollbar](Files-and-windows.md#vertical-scrolling) tracks the current page while you work with a [large file](Large-files.md). Use the page controls to move to another section.
+The [vertical scrollbar](Files-and-windows.md#vertical-scrolling) tracks up to 128 KiB at a time. Keep scrolling toward either end to [reveal more of the file](Large-files.md#scroll-through-a-large-file). If scrolling stops, finish composing text, clear any selection and check whether loading is paused. **Ctrl+G** jumps to a line in the loaded text.
 
 ## Why is Save unavailable?
 
@@ -18,7 +18,7 @@ nisaba [checks for CSV or TSV](CSV-and-TSV.md#detect-tables-in-text-files) when 
 
 ## Why do some columns or records look wrong?
 
-Check the selected format. CSV uses commas and TSV uses tabs. A quoted field can contain a separator or span several lines. Check the source around the first unexpected row and review the [simple delimiter option](CSV-and-TSV.md#handle-missing-columns-and-irregular-rows). A shaded slash marks a field missing from a short row. Large files show complete records within the current block.
+Check the selected format. CSV uses commas and TSV uses tabs. A quoted field can contain a separator or span several lines. Check the source around the first unexpected row and review the [simple delimiter option](CSV-and-TSV.md#handle-missing-columns-and-irregular-rows). A shaded slash marks a field missing from a short row. Large files show complete records within the current range.
 
 ## Why is my JSON tree or Markdown preview missing?
 
@@ -34,7 +34,7 @@ In the main window press **Ctrl+Shift+P**, enter `session.recovery` and check th
 
 ## Does nisaba edit Excel workbooks?
 
-Open a text export such as CSV or TSV. A compatible [seere](Using-seere.md) development build can also send selected values as a new TSV. Save it under a new name. The workbook remains separate.
+Open a text export such as CSV or TSV. A compatible version of [seere](Using-seere.md) can also send selected values as a new TSV. Save it under a new name. The workbook remains separate.
 
 ## What should I include in a bug report?
 

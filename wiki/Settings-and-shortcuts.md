@@ -2,7 +2,7 @@
 
 ## Change the display language
 
-Windows preview 4 adds English, Simplified Chinese and Korean alongside Japanese.
+Choose English, Japanese, Simplified Chinese or Korean.
 
 1. Press **Ctrl+Shift+P**, enter `app.preferences` and press **Enter**. This command ID works in every language.
 2. Under **General**, select **Display language**. If the menus are unfamiliar, search settings for `language`.
@@ -26,7 +26,7 @@ Settings apply across windows. Use the gear at the top right of either window, s
 
 ## Command palette and keyboard shortcuts
 
-Press **Ctrl+Shift+P** or click the terminal icon in the menu bar. Filter by a command name in any of the four languages, an English command ID, a saved macro name or a shortcut. Use the arrow keys and Enter, or click a command. The palette shows current bindings and explains when an action is unavailable. Press Ctrl+G to jump to a physical line in a regular document. The intended macOS shortcuts are Command+Shift+P and Command+L. This preview ships for Windows.
+Press **Ctrl+Shift+P** or click the terminal icon in the menu bar. Filter by a command name in any of the four languages, an English command ID, a saved macro name or a shortcut. Use the arrow keys and Enter, or click a command. The palette shows current bindings and explains when an action is unavailable. Press **Ctrl+G** to jump to a physical line, including any line already loaded in a [large file](Large-files.md#go-to-a-line). The intended macOS shortcuts are Command+Shift+P and Command+L. This preview ships for Windows.
 
 Choose **Keyboard settings** in the palette. Select a command and press the desired combination. Check the old and new assignments before confirming. **Reassign** moves a conflicting key. Escape cancels the change. Use **Unbind** to remove a shortcut, **Restore default** for one command, or **Reset all** for the whole keymap. The source editor uses the new shortcuts immediately. Text fields retain their own selection and clipboard shortcuts.
 

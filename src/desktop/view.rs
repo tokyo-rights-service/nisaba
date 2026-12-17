@@ -1461,7 +1461,8 @@ impl Render for Editor {
                 if !mods.modified() && matches!(ev.keystroke.key.as_str(), "pageup" | "pagedown") {
                     let side = s.views.side_focused(w, cx);
                     if (side && s.side_tab().is_some_and(|t| t.file.is_streamed()))
-                        || (s.input.read(cx).focused(w) && s.tab().file.is_streamed())
+                        || ((s.input.read(cx).focused(w) || s.grid.focus.is_focused(w))
+                            && s.tab().file.is_streamed())
                     {
                         w.prevent_default();
                         cx.stop_propagation();

@@ -290,6 +290,7 @@ impl Editor {
         };
         peer.load(tab, state, cx);
         self.views.peers.push(peer);
+        Self::watch_paging(&input, cx);
         cx.subscribe(&input, |s, source, &Changed, cx| {
             if let Err(e) = s.accept_edit(&source, cx) {
                 s.notice = e.to_string();

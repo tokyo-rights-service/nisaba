@@ -638,7 +638,11 @@ impl SourceWindow {
             && matches!(ev.keystroke.key.as_str(), "pageup" | "pagedown")
             && let Some(owner) = self.owner.upgrade()
             && let Some(group) = owner.read(cx).views.group(self.id)
-            && group.current(w, cx).read(cx).focused(w)
+            && (group.current(w, cx).read(cx).focused(w)
+                || self
+                    .format
+                    .as_ref()
+                    .is_some_and(|v| v.read(cx).grid.focus.is_focused(w)))
             && owner
                 .read(cx)
                 .views

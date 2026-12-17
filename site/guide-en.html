@@ -92,9 +92,16 @@
       <h2>Resize panes, scroll and close tabs</h2>
       <p>Drag the right edge of the folder pane to change its width. In <b>Split</b>, drag the divider between the source and the table, Markdown preview or JSON tree.</p>
       <p>When a document or list is taller than its pane, drag the thumb on the right or click the track to jump. If two stacked panes cannot fit in a short window, use the outermost scrollbar to bring the lower pane into view.</p>
-      <p>For large files loaded in stages, the scrollbar covers the current page. Use the page controls to move to another page.</p>
+      <p>Scrolling up or down in the folder tree keeps the horizontal position fixed. To read long filenames, drag the horizontal bar or hold Shift while using the mouse wheel.</p>
       <p>A horizontal scrollbar appears at the bottom of each view when the content is too wide. Drag it to scroll a table or preview without moving the source.</p>
       <p>Click the × next to a tab name to close it without first selecting it. These controls work in both the main window and separate windows.</p>
+    </section>
+    <section class="inner tips" id="large-files">
+      <h2>Read large files continuously</h2>
+      <p>nisaba loads UTF-8 files over 8 MiB and up to 1 GiB in stages. Scroll or use the arrow keys in the source or table. When you get within about eight rows of either edge, nisaba automatically shows the next or previous rows. The vertical bar tracks your position in the current range of up to 128 KiB.</p>
+      <p>The <b>Previous</b> and <b>Next</b> buttons have been removed. Page Up and Page Down move to the adjacent range. <b>First</b> and <b>Last</b> jump to the ends of the loaded text.</p>
+      <p>Press Ctrl+G in the main pane of any window to jump to a line in the loaded text. Count from line 1 at the start of the file. Wrapping a line on screen does not change its number.</p>
+      <p>If scrolling stops at an edge, finish composing text and clear any selection. You can save once the entire file has loaded.</p>
     </section>
     <section class="inner tips">
       <h2>Saving and recovery</h2>
@@ -104,6 +111,7 @@
     </section>
     <section class="inner tips" id="install">
       <h2>Install and update</h2>
+      <p>This release strengthens local communication with seere and with an already running copy of nisaba. The app uses the operating system’s random number generator for authentication keys and checks the format of incoming messages more strictly.</p>
       <p>In Windows, open Settings → System → About and check System type. Choose x64 for an x64-based processor or ARM64 for an Arm-based processor.</p>
       <p>The installers are unsigned. Windows may warn you or block the installation. Keep Windows protections enabled. Test the preview with copies of trusted, non-sensitive files.</p>
       <p>Run the installer for your processor and start nisaba from the Start menu. Updates are manual. Save your work, close nisaba, then review the notes on GitHub Releases and install the new version.</p>

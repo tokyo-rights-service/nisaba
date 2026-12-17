@@ -153,6 +153,7 @@ impl Editor {
                             if !more {
                                 tab.loading.task = None;
                             }
+                            s.continue_paging(index, cx);
                             if !more || last_refresh.elapsed() >= Duration::from_millis(125) {
                                 last_refresh = Instant::now();
                                 if !more {

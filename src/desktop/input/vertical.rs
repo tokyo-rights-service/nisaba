@@ -69,7 +69,7 @@ impl Vertical {
 }
 
 impl Input {
-    // A manual scroll never moves the caret. Send the same byte anchor to
+    // Send the same byte anchor to
     // synchronized previews for track clicks, thumb drags and wheel gestures.
     pub(super) fn scroll_vertical(&mut self, y: Pixels, cx: &mut Context<Self>) {
         if self.single_line {
@@ -77,9 +77,15 @@ impl Input {
         }
         let Some(body) = self.body else { return };
         let max = (self.height * self.rows.len() - body.size.height).max(px(0.));
+        let down = y > self.scroll.y || (y == self.scroll.y && y >= max);
+        self.pending_page = None;
         self.scroll.y = y.clamp(px(0.), max);
         let row = ((self.scroll.y / self.height).floor() as usize).min(self.rows.len() - 1);
         cx.emit(Scrolled(self.rows[row].start));
+        let visible = ((self.scroll.y + body.size.height) / self.height).ceil() as usize;
+        if (down && visible + 8 >= self.rows.len()) || (!down && row <= 8) {
+            self.request_source_page(row, down, cx);
+        }
     }
 }
 

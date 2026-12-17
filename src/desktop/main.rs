@@ -433,6 +433,7 @@ impl Editor {
             app.scroll_markdown(event.0, cx);
         })
         .detach();
+        Self::watch_paging(&input, cx);
         let mut previous_view = None;
         cx.observe(&input, move |app: &mut Self, input, cx| {
             let widget = input.read(cx);

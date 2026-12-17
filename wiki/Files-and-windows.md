@@ -23,7 +23,7 @@ Ctrl+Shift+B toggles the toolbar for the current window. The menus remain availa
 
 When content extends below a pane, drag the thumb on its right edge or click the track to jump. The bar disappears when everything fits. The folder tree’s resize handle sits just outside its scrollbar. In a short window with stacked panes, the outermost bar brings the lower pane into view.
 
-The source editor and Markdown preview follow each other in split mode. Markdown estimates the height of paragraphs you haven’t viewed yet, so the thumb can change size as you scroll. Other document panes keep independent positions. In large files, the thumb covers the current page. Use the [page controls](Large-files.md) to move beyond it.
+The source editor and Markdown preview follow each other in split mode. Markdown estimates the height of paragraphs you haven’t viewed yet, so the thumb can change size as you scroll. Other document panes keep independent positions. In [large files](Large-files.md#scroll-through-a-large-file), the thumb covers the current range. Scrolling toward either end brings adjacent text or records into view automatically.
 
 ## Horizontal scrolling
 
@@ -32,6 +32,8 @@ A bar appears along the bottom of a view when its content extends past the right
 Line numbers stay in place while the ruler moves with the text. Moving the caret or typing brings the insertion point back into view. Lists measure visible rows as you scroll, so the available horizontal range can change.
 
 ## Folders and tabs
+
+Scrolling up or down in the folder tree keeps the same horizontal position. To move sideways, use **Shift** with the wheel or drag the horizontal scrollbar.
 
 Open folders with Ctrl+Shift+O, drop files and folders into the window, or pass paths at launch. The sidebar is initially hidden until you add a folder or show it with Ctrl+B. Toggle the toolbar independently with Ctrl+Shift+B.
 

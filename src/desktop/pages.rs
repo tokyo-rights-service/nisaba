@@ -15,11 +15,9 @@ pub enum Move {
     Last,
 }
 
-pub fn moves() -> [(&'static str, Move); 4] {
+pub fn moves() -> [(&'static str, Move); 2] {
     [
         (tr!("先頭", "First", "首页", "처음"), Move::First),
-        (tr!("前へ", "Previous", "上一页", "이전"), Move::Back),
-        (tr!("次へ", "Next", "下一页", "다음"), Move::Forward),
         (tr!("末尾", "Last", "末页", "마지막"), Move::Last),
     ]
 }
@@ -61,6 +59,47 @@ fn forward(b: &Buffer, start: usize) -> Range<usize> {
         }
     }
     start..end
+}
+
+/// Extend in the requested direction, keeping the visible span and at
+/// most two blocks. Prefer physical line boundaries for both ends.
+pub fn extend_page(
+    b: &Buffer,
+    page: &Range<usize>,
+    keep: Range<usize>,
+    next: bool,
+) -> Option<Range<usize>> {
+    if keep.end > page.len() || keep.start > keep.end || page.end > b.len() {
+        return None;
+    }
+    let mut range = page.clone();
+    if next {
+        if page.end == b.len() {
+            return None;
+        }
+        range.end = forward(b, page.end).end;
+        if range.len() > 2 * BLOCK {
+            let retained = backward(b, page.end).start;
+            range.start = retained.min(page.start + keep.start).max(page.start);
+            if range.len() > 2 * BLOCK {
+                range.end = edge(b, range.start + 2 * BLOCK, false);
+            }
+        }
+        (range.end > page.end).then_some(range)
+    } else {
+        if page.start == 0 {
+            return None;
+        }
+        range.start = backward(b, page.start).start;
+        if range.len() > 2 * BLOCK {
+            let retained = forward(b, page.start).end;
+            range.end = retained.max(page.start + keep.end).min(page.end);
+            if range.len() > 2 * BLOCK {
+                range.start = edge(b, range.end - 2 * BLOCK, true);
+            }
+        }
+        (range.start < page.start).then_some(range)
+    }
 }
 
 fn backward(b: &Buffer, end: usize) -> Range<usize> {
@@ -584,6 +623,61 @@ mod tests {
         cache.invalidate(first.len());
         assert_eq!(cache.nearest(100, b',', false).0, first.len());
         assert_eq!(cache.nearest(100, b'\t', false).0, 0);
+    }
+
+    #[test]
+    fn sliding_window_is_bounded_and_never_loses_the_visible_text() {
+        for unit in ["🍞あe\u{301}\r\n", "界", "a,b,\"x\ny\"\r\n"] {
+            let text = unit.repeat(7 * BLOCK / unit.len());
+            let b = Buffer::from(Arc::from(text.as_str()));
+            let mut page = forward(&b, 0);
+            for next in [true, false] {
+                let mut steps = 0;
+                loop {
+                    let n = page.len();
+                    let keep = if next {
+                        text.floor_char_boundary(page.end.saturating_sub(4096))
+                            .max(page.start)
+                            - page.start..n
+                    } else {
+                        0..text.floor_char_boundary((page.start + 4096).min(page.end)) - page.start
+                    };
+                    let Some(new) = extend_page(&b, &page, keep.clone(), next) else {
+                        break;
+                    };
+                    assert!(new.len() <= 2 * BLOCK);
+                    assert!(
+                        new.start <= page.start + keep.start && new.end >= page.start + keep.end
+                    );
+                    assert!(if next {
+                        new.end > page.end
+                    } else {
+                        new.start < page.start
+                    });
+                    assert!(!text[new.clone()].starts_with(['\n', '\u{301}']));
+                    assert!(!text[new.clone()].ends_with(['\r', 'e']));
+                    page = new;
+                    steps += 1;
+                    assert!(steps <= 10);
+                }
+                assert!(steps >= 5);
+                if next {
+                    assert_eq!(page.end, b.len());
+                } else {
+                    assert_eq!(page.start, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_selection_can_pin_the_page_until_released() {
+        let b = Buffer::from(Arc::from("abcd".repeat(BLOCK)));
+        let page = BLOCK..3 * BLOCK;
+        for next in [false, true] {
+            assert!(extend_page(&b, &page, 0..page.len(), next).is_none());
+            assert!(extend_page(&b, &page, BLOCK..BLOCK, next).is_some());
+        }
     }
 
     #[test]

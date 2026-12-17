@@ -34,6 +34,6 @@ Click a cell to select its source text, including quotes. Use the arrow keys to 
 
 An unclosed quote can hide later rows from the table. Inspect the source around the reported line. Only switch to simple delimiters if quotes are part of the data. For example, a CSV field containing `"Bread, rye"` normally occupies one column. In simple mode, the comma starts a new column.
 
-The preview edits one cell at a time. For a record crossing a page boundary in a [large file](Large-files.md), use the source editor. To find values in a specific column, see [Search and macros](Search-and-macros.md).
+The preview edits one cell at a time. In a [large file](Large-files.md#scroll-through-a-large-file), scroll up or down to bring more complete records into the table. Use the source editor if a record is too long to fit in the current range. To find values in a specific column, see [Search and macros](Search-and-macros.md).
 
 [Guide home](Home.md) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Source](https://github.com/tokyo-rights-service/nisaba)

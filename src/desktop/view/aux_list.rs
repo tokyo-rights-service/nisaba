@@ -117,14 +117,14 @@ impl RenderOnce for Rows {
         let vertical = handle.0.borrow().base_handle.clone();
         let has_track = vertical.max_offset().y > px(0.);
         let right = if has_track { gutter } else { px(0.) };
-        let list = div()
+        let container = div()
             .size_full()
             .min_w(width.read(cx).width + right)
             .flex_shrink_0()
             .pb(gutter)
-            .pr(right)
-            .child(self.list.track_scroll(&handle).size_full());
-        scrollbar::horizontal(self.id, list)
+            .pr(right);
+        let list = self.list.track_scroll(&handle).size_full();
+        scrollbar::list_viewport(self.id, list, container)
             .whitespace_nowrap()
             .child(scrollbar::list_track(self.id, &handle, self.changed))
             .w_full()

@@ -509,6 +509,111 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         type_word(word)
         special(enter)
 
+    if os.environ.get('NISABA_TEST_PAGING_ONLY'):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'events.log'
+            journal = root / 'recovery' / 'session.v1'
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            # Each 64 KiB page ends exactly at a CRLF boundary.
+            row = b'abcdef012345678901234567890123\r\n'
+            rows = int(os.environ.get('NISABA_PAGING_ROWS', 280_000))
+            assert 280_000 <= rows <= 30_000_000
+            source = row * rows
+            path.write_bytes(source)
+            block = 65536
+            with start(path) as app:
+                def expect(action, matches):
+                    view = None
+                    for _ in range(100):
+                        assert app.poll() is None, app.returncode
+                        if journal.exists():
+                            record = records()[2][1]
+                            stream = record['document']['body']['Stream']
+                            assert not stream['patches'], (action, stream['patches'])
+                            view = record['view']
+                            if stream['consumed'] == len(source) and matches(view):
+                                return view
+                        time.sleep(.1)
+                    raise AssertionError((action, view))
+
+                expect('load', lambda v: v['page'] == {'start': 0, 'end': block})
+                special(0xff56)
+                expect('Page Down', lambda v: v['page']['start'] == v['head'] == block)
+                special(0xff52)
+                expect('up from boundary', lambda v: v['head'] == block - len(row))
+                special(0xff50, (ctrl,))
+                special(0xff56)
+                for _ in range(2):
+                    special(0xff54)
+                special(0xff52)
+                expect('near start', lambda v: v['head'] == block + len(row) and v['page']['start'] < block)
+                for _ in range(3):
+                    special(0xff52)
+                expect('cross backward', lambda v: v['head'] == block - 2 * len(row))
+                special(0xff50, (ctrl,))
+                special(0xff56)
+                special(0xff55)  # Page Up places the caret at the end of page one.
+                expect('Page Up', lambda v: v['head'] == v['page']['end'] == block)
+                for _ in range(2):
+                    special(0xff52)
+                special(0xff54)
+                expect('near end', lambda v: v['head'] == block - len(row) and v['page']['end'] > block)
+                for _ in range(3):
+                    special(0xff54)
+                expect('cross forward', lambda v: v['head'] == block + 2 * len(row))
+
+                special(0xff50, (ctrl,))
+                expect('first', lambda v: v['head'] == 0 and v['page']['end'] == block)
+                click(1126, 704)  # Vertical track near the bottom
+                expect('scroll', lambda v: v['page']['end'] > block)
+                click(220, 666)  # The previous last rows must still be in view.
+                expect('preserve viewport', lambda v: block - 8 * len(row) <= v['head'] <= block)
+                # Reaching the next edge must evict old rows without skipping any visible ones.
+                click(1126, 704)
+                shifted = expect('slide', lambda v: v['page']['end'] > 2 * block)['page']
+                assert 0 < shifted['start'] and shifted['end'] - shifted['start'] <= 2 * block
+                click(220, 666)
+                expect('slide viewport', lambda v: 2 * block - 8 * len(row) <= v['head'] <= 2 * block)
+                special(0xff57, (ctrl,))
+                last = expect('last', lambda v: v['head'] == len(source))['page']['start']
+                click(1126, 242)  # Vertical track near the top
+                expect('scroll up', lambda v: v['page']['start'] < last)
+                click(220, 271)
+                expect('preserve top rows', lambda v: last <= v['head'] <= last + 8 * len(row))
+                key('g', True)
+                type_word('200001')
+                special(enter)
+                expect('Ctrl+G', lambda v: v['anchor'] == v['head'] == 200_000 * len(row))
+                combo('n')
+                focus('別窓')
+                key('g', True)
+                type_word(str(rows - 4))
+                special(enter)
+                def child_head(v):
+                    return v.get('extra', {}).get('window', {}).get('cursor', {}).get('head')
+                expect('detached Ctrl+G', lambda v: child_head(v) == (rows - 5) * len(row)
+                       and v['head'] == 200_000 * len(row))
+                special(0xff50, (ctrl,))
+                special(0xff56)
+                special(0xff52)
+                expect('detached up from boundary', lambda v: child_head(v) == block - len(row)
+                       and v['head'] == 200_000 * len(row))
+                focus('プレビュー版')
+                special(0xff50, (ctrl,))
+                command('view.tsv')
+                click(751, 325)
+                expect('cell', lambda v: v['mode'] == 'Tsv' and 0 < v['head'] < block)
+                special(0xff56)
+                expect('Page Down in grid', lambda v: v['page']['start'] == block)
+                special(0xff52)
+                expect('up across grid boundary', lambda v: v['anchor'] == block - len(row))
+                quit_main(app)
+                assert path.read_bytes() == source
+                print('Manual paging, automatic extension, viewport and distant line jump OK', flush=True)
+        return
+
     if os.environ.get('NISABA_TEST_LANGUAGE_ONLY'):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -780,10 +885,25 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
             folder = Path(directory)/'tree'
             folder.mkdir()
             for i in range(130):
-                (folder/(f'{i:03d}' + ('abc'*14 if i == 0 else '') + '.txt')).touch()
+                (folder/(f'{i:03d}' + ('abc'*14 if i < 40 else '') + '.txt')).touch()
             with start(folder) as app:
+                def tree_wheel(button):
+                    xt.XTestFakeMotionEvent(display, -1, 133, 318, 0)
+                    flush()
+                    for _ in range(8):
+                        for down in (1, 0):
+                            xt.XTestFakeButtonEvent(display, button, down, 0)
+                    flush()
+
                 thumb_at(252, 211)
+                thumb_at(40, 678)
+                tree_wheel(5)
+                thumb_at(252, 211, False)
+                thumb_at(40, 678)
                 click(251, 678)
+                thumb_at(250, 678)
+                tree_wheel(4)
+                thumb_at(252, 211)
                 thumb_at(250, 678)
                 slide(252, 211, 252, 676)
                 thumb_at(252, 671)
@@ -2228,7 +2348,7 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         print('Streamed split, shared history, window, restoration and byte comparison OK', path.stat().st_size, flush=True)
 
 
-if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['RESIZE', 'SCROLL', 'VERTICAL', 'DETECT', 'LANGUAGE']):
+if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['RESIZE', 'SCROLL', 'VERTICAL', 'DETECT', 'LANGUAGE', 'PAGING']):
     panes_check()
     sys.exit(0)
 

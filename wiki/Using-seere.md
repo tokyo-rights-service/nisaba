@@ -1,6 +1,6 @@
 # Open a table in seere
 
-[seere](https://github.com/tokyo-rights-service/seere) is a separate, optional table viewer. The public seere 0.1.5-preview.4 release lacks the two-way connection. With a legacy viewer, a saved path can be passed to the other application, without the original cell position or import settings. Full support requires a compatible build of seere.
+[seere](https://github.com/tokyo-rights-service/seere) is a separate, optional table viewer. Preview 5 keeps compatibility with seere builds that support version 1 of the two-way connection. nisaba now checks the format of each authenticated message more strictly. With a legacy viewer, only a saved path can be passed to the other application. The original cell position and import settings are lost.
 
 ## Send the original file
 

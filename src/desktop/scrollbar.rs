@@ -21,6 +21,16 @@ pub fn horizontal(id: impl Into<ElementId>, content: impl IntoElement) -> Div {
     viewport(id.into(), div().flex().child(content), None)
 }
 
+/// Nested scroll regions must use their own axis. By default GPUI also
+/// converts an ordinary wheel event to horizontal motion on the outer row,
+/// and a horizontal wheel event to vertical motion on the inner list.
+pub fn list_viewport(id: impl Into<ElementId>, mut list: UniformList, container: Div) -> Div {
+    list.style().restrict_scroll_to_axis = Some(true);
+    let mut row = div().flex().child(container.child(list));
+    row.style().restrict_scroll_to_axis = Some(true);
+    viewport(id.into(), row, None)
+}
+
 // Keep direct children of a tracked strip addressable by scroll_to_item.
 pub fn tracked(id: impl Into<ElementId>, row: Div, handle: &ScrollHandle) -> Div {
     viewport(id.into(), row, Some(handle.clone()))

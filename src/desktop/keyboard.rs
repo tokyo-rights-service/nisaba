@@ -577,6 +577,94 @@ impl Keyboard {
 }
 
 impl Editor {
+    fn jump_stream_line(&mut self, number: usize, cx: &mut Context<Self>) -> Result<()> {
+        self.refresh_line_source(cx)?;
+        let buffer = self.doc().buffer().clone();
+        let anchor = self.doc().stream_anchor();
+        let complete = self.doc().complete();
+        self.keyboard.message = tr!(
+            "行を計測中",
+            "Counting lines",
+            "正在统计行数",
+            "줄 수 계산 중"
+        )
+        .into();
+        // Cold line counts may scan hundreds of MiB. Closing or resubmitting
+        // the dialog drops this task. Appending chunks preserves line offsets.
+        self.keyboard.prompt = Some(cx.spawn(async move |this, cx| {
+            let at = cx
+                .background_spawn(async move { buffer.line_start(number) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.keyboard.page != Some(Page::Line) {
+                    return;
+                }
+                cx.notify();
+                s.keyboard.message.clear();
+                let input = s.keyboard.value.read(cx);
+                if input.composing() || input.text().trim().parse::<usize>() != Ok(number) {
+                    return;
+                }
+                if let Err(error) = s.refresh_line_source(cx) {
+                    s.keyboard.message = error.to_string();
+                    return;
+                }
+                if !s.doc().same_edits(&anchor) || s.draft.is_some() || s.input.read(cx).composing()
+                {
+                    s.keyboard.message = tr!(
+                        "原文の更新後にもう一度操作してください",
+                        "Try again after the source updates",
+                        "请在源文本更新后重试",
+                        "원문 업데이트가 끝나면 다시 시도하세요"
+                    )
+                    .into();
+                    return;
+                }
+                let Some(mut at) = at else {
+                    s.keyboard.message = if complete {
+                        tr!(
+                            "指定した行がありません",
+                            "Line not found",
+                            "找不到指定行",
+                            "해당 줄이 없습니다"
+                        )
+                    } else {
+                        tr!(
+                            "読み込み済みの範囲に指定した行がありません",
+                            "Line not found in the loaded text",
+                            "已加载的文本中没有指定行",
+                            "불러온 범위에 해당 줄이 없습니다"
+                        )
+                    }
+                    .into();
+                    return;
+                };
+                // A user-inserted trailing CR may have gained an LF on append.
+                let b = s.doc().buffer();
+                if at > 0 && b.byte(at - 1) == Some(b'\r') && b.byte(at) == Some(b'\n') {
+                    at += 1;
+                }
+                s.keyboard.page = None;
+                if s.table_only() {
+                    s.tab_mut().table_layout = TableLayout::Split;
+                }
+                s.tab_mut().selection = ViewState::select(at, at);
+                let page = s.tab().visible();
+                if page.contains(&at) {
+                    let local = at - page.start;
+                    s.input.update(cx, |i, cx| i.select_match(local..local, cx));
+                } else {
+                    s.tab_mut().page = 0..0;
+                    s.sync(cx);
+                    s.remember_result_page(cx);
+                }
+                s.restore_focus = true;
+                s.schedule(cx);
+            });
+        }));
+        Ok(())
+    }
+
     pub fn keyboard_focus(&self, win: &mut Window, cx: &mut Context<Self>) {
         let input = match self.keyboard.page {
             Some(Page::Preferences) => return self.preference_focus(win, cx),
@@ -802,6 +890,9 @@ impl Editor {
                             "请输入不小于 1 的行号",
                             "1 이상의 줄 번호를 입력하세요"
                         ))?;
+                    if self.tab().file.is_streamed() {
+                        return self.jump_stream_line(n, cx);
+                    }
                     let at = self.input.read(cx).line_start(n).context(tr!(
                         "指定した行がありません",
                         "Line not found",
@@ -810,8 +901,8 @@ impl Editor {
                     ))?;
                     self.input
                         .update(cx, |input, cx| input.select_match(at..at, cx));
-                    k.page = None;
-                    k.from_tree = false;
+                    self.keyboard.page = None;
+                    self.keyboard.from_tree = false;
                     if self.tree_only() {
                         self.tab_mut().tree.layout = tree::Layout::Split;
                         self.schedule(cx);

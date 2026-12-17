@@ -1344,7 +1344,6 @@ impl Editor {
             }
             Source("home" | "end", true)
             | Show(Mode::Json | Mode::Jsonc | Mode::Jsonl | Mode::Ndjson | Mode::Markdown)
-            | Keyboard(keyboard::Action::Line)
                 if paged =>
             {
                 Some(tr!(
@@ -1354,12 +1353,14 @@ impl Editor {
                     "일반 문서 전용"
                 ))
             }
-            Keyboard(keyboard::Action::Line) if !self.input.read(cx).measured() => Some(tr!(
-                "行を計測中",
-                "Counting lines",
-                "正在统计行数",
-                "줄 수 계산 중"
-            )),
+            Keyboard(keyboard::Action::Line) if !paged && !self.input.read(cx).measured() => {
+                Some(tr!(
+                    "行を計測中",
+                    "Counting lines",
+                    "正在统计行数",
+                    "줄 수 계산 중"
+                ))
+            }
             Undo | Redo
                 if self.projection.is_none()
                     && self.doc().history_cursor(matches!(cmd, Redo)).is_none() =>

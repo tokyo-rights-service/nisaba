@@ -4,6 +4,58 @@ use super::*;
 
 type Index = Arc<delimited::RowIndex<'static>>;
 type Address = (usize, usize);
+const ROW_HEIGHT: f32 = 33.;
+
+// The source can start in the middle of a quoted field. Count records, not
+// physical lines, when translating the scroll offset to the extended page.
+struct GridPage {
+    edits: nisaba::document::StreamAnchor,
+    rows: pages::Rows,
+    caret: (usize, usize),
+    edge_move: Option<(Address, AnyWindowHandle)>,
+}
+
+fn visible_records(offset: Pixels, height: Pixels, count: usize) -> Range<usize> {
+    let row = px(ROW_HEIGHT);
+    let top = (-offset).clamp(px(0.), (row * count - height).max(px(0.)));
+    (top / row).floor() as usize..(((top + height) / row).ceil() as usize).min(count)
+}
+
+fn record_window(
+    table: &delimited::RowIndex<'_>,
+    bytes: Range<usize>,
+    mut visible: Range<usize>,
+    target: Option<usize>,
+    forward: bool,
+) -> Option<Range<usize>> {
+    let near = if forward {
+        target.map_or(visible.end, |row| row + 1) + 8 >= table.len() && table.issue.is_none()
+    } else {
+        target.unwrap_or(visible.start) <= 8
+    };
+    if !near {
+        return None;
+    }
+    if let Some(row) = target.filter(|&r| r < table.len() && !visible.contains(&r)) {
+        // A keyboard move can bring a previously off-screen cell into view.
+        visible = row..row + 1;
+    }
+    // A handful of very large records can fill the entire byte budget while
+    // still fitting on screen. Allow the farthest record to be evicted.
+    if bytes.len() > pages::BLOCK && visible == (0..table.len()) && visible.len() > 1 {
+        if forward {
+            visible.start += 1;
+        } else {
+            visible.end -= 1;
+        }
+    }
+    let start = |row| table.cell_range(row, 0).map(|r| bytes.start + r.start);
+    let first = start(visible.start).unwrap_or(bytes.start);
+    let last = start(visible.end)
+        .or_else(|| table.pending.as_ref().map(|r| bytes.start + r.start))
+        .unwrap_or(bytes.end);
+    Some(first..last)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Key {
@@ -29,6 +81,7 @@ impl Key {
 pub(crate) struct Grid {
     pub(crate) focus: FocusHandle,
     key: Option<Key>,
+    page: Option<GridPage>,
     index: Option<Index>,
     task: Option<Task<()>>,
     first: usize,
@@ -43,6 +96,7 @@ impl Grid {
         Self {
             focus: cx.focus_handle(),
             key: None,
+            page: None,
             index: None,
             task: None,
             first: 0,
@@ -226,7 +280,7 @@ struct Layout {
 
 impl Layout {
     fn line(&self, table: &Index, row: usize, cx: &Context<Editor>) -> Div {
-        let mut line = bar().h(px(33.)).child(
+        let mut line = bar().h(px(ROW_HEIGHT)).child(
             div()
                 .w(px(self.gutter))
                 .flex_shrink_0()
@@ -410,8 +464,53 @@ impl Editor {
         };
         w.prevent_default();
         cx.stop_propagation();
+        // An explicit jump can land directly on the first or last
+        // complete record, before the adjacent records have been indexed.
+        if let Some(page) = self.grid.page.as_mut() {
+            let next = match key {
+                "up" if row == 0 => page.rows.count.checked_sub(1),
+                "down" if self.grid.index.as_ref().is_some_and(|t| dest.0 == t.len()) => {
+                    Some(page.rows.count + dest.0)
+                }
+                _ => None,
+            };
+            page.edge_move = next.map(|r| ((r, col), w.window_handle()));
+        }
         self.pick_cell(dest, matches!(key, "enter" | "f2"), w, cx);
+        if matches!(key, "up" | "down") {
+            self.request_more_records(Some(dest.0), key == "down", w, cx);
+        }
         true
+    }
+
+    // Only user input requests another block. The list is also measured
+    // during layout, restore and search, sometimes with its last row visible.
+    fn request_more_records(
+        &self,
+        target: Option<usize>,
+        forward: bool,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(page), Some(table)) = (&self.grid.page, &self.grid.index) else {
+            return;
+        };
+        if self.grid.key.as_ref() != Some(&Key::of(self.tab()))
+            || (forward && self.tab().at_eof())
+            || (!forward && self.tab().page.start == 0)
+            || self.draft.is_some()
+        {
+            return;
+        }
+        let handle = &self.grid_scroll.0.borrow().base_handle;
+        let visible = visible_records(handle.offset().y, handle.bounds().size.height, table.len());
+        let bytes = page.rows.skip..self.tab().page.len();
+        if let Some(range) = record_window(table, bytes, visible, target, forward) {
+            let grid_focused = self.grid.focus.is_focused(w);
+            self.input.update(cx, |input, cx| {
+                input.request_grid_page(range, forward, grid_focused, cx)
+            });
+        }
     }
 
     fn grid_index(&mut self, rows: pages::Rows, cx: &mut Context<Self>) -> Option<Index> {
@@ -431,10 +530,60 @@ impl Editor {
                 self.grid_cursor = None;
                 self.grid.thumb_down = None;
             }
+            let picked = self.grid.picked.take();
+            if let (Some(old), Some(page)) = (&self.grid.key, &self.grid.page)
+                && old.mode == key.mode
+                && old.simple == key.simple
+                && ((old.page.contains(&key.page.start) && key.page.end > old.page.end)
+                    || (key.page.contains(&old.page.start) && key.page.start < old.page.start))
+                && self.doc().same_edits(&page.edits)
+            {
+                if let Some(((record, col), window)) = page.edge_move
+                    && let Some(row) = record.checked_sub(rows.count)
+                {
+                    let view = cx.weak_entity();
+                    let expected = key.clone();
+                    cx.defer(move |cx| {
+                        let _ = window.update(cx, |_, w, cx| {
+                            let _ = view.update(cx, |s, cx| {
+                                if s.grid.focus.is_focused(w)
+                                    && s.grid.key.as_ref() == Some(&expected)
+                                {
+                                    s.pick_cell((row, col), false, w, cx);
+                                }
+                            });
+                        });
+                    });
+                }
+                let removed = rows.count as isize - page.rows.count as isize;
+                let handle = &self.grid_scroll.0.borrow().base_handle;
+                let mut offset = handle.offset();
+                offset.y = (offset.y + px(ROW_HEIGHT * removed as f32)).min(px(0.));
+                handle.set_offset(offset);
+                // A wheel gesture must not scroll back to an idle selection.
+                // A keyboard move, however, still needs the newly active row.
+                let state = self.input.read(cx).state();
+                let at = key.page.start;
+                if page.caret == (at + state.head, at + state.anchor) {
+                    self.grid_cursor = Some((state.head, state.anchor, 0));
+                }
+                self.grid.picked = picked.and_then(|(pos, (row, col))| {
+                    let absolute = old.page.start + pos;
+                    key.page.contains(&absolute).then_some((
+                        absolute.checked_sub(at)?,
+                        (row.checked_add_signed(-removed)?, col),
+                    ))
+                });
+            }
             self.grid.index = None;
             self.grid.task = None;
             self.grid.active = None;
-            self.grid.picked = None;
+            self.grid.page = self.tab().file.is_streamed().then(|| GridPage {
+                edits: self.doc().stream_anchor(),
+                rows,
+                caret: (0, 0),
+                edge_move: None,
+            });
             self.grid.key = Some(key.clone());
             let text = self.tab().visible_text();
             let build = move || {
@@ -495,6 +644,10 @@ impl Editor {
             )));
         };
         let state = self.input.read(cx).state();
+        if let Some(page) = &mut self.grid.page {
+            let start = self.tabs[self.active].page.start;
+            page.caret = (start + state.head, start + state.anchor);
+        }
         let selection = state.anchor.min(state.head);
         let mut active = primary(&table, self.input.read(cx).text(), state, rows.skip);
         if state.anchor == state.head {
@@ -660,7 +813,7 @@ impl Editor {
         pane = pane.child(headings);
         let show_tools = simple || custom_header || cols.last_start > 0;
         let pending = table.pending.is_some();
-        let list = uniform_list(
+        let mut list = uniform_list(
             "records",
             table.len(),
             cx.processor(move |_, range: Range<usize>, _, cx| {
@@ -669,6 +822,23 @@ impl Editor {
         )
         .track_scroll(&self.grid_scroll)
         .size_full();
+        let mut changed: Option<scrollbar::OnChange> = None;
+        if self.grid.page.is_some() {
+            list = list.on_scroll(cx.listener(|s, event: &ScrollEvent, w, cx| {
+                let delta = event.delta.pixel_delta(w.line_height()).y;
+                if delta != px(0.) {
+                    s.request_more_records(None, delta < px(0.), w, cx);
+                }
+            }));
+            let before = self.grid_scroll.0.borrow().base_handle.offset().y;
+            let listener = cx.listener(move |s, _: &(), w, cx| {
+                let after = s.grid_scroll.0.borrow().base_handle.offset().y;
+                if after != before {
+                    s.request_more_records(None, after < before, w, cx);
+                }
+            });
+            changed = Some(std::rc::Rc::new(move |w, cx| listener(&(), w, cx)));
+        }
         // Rows and headings have a matching right inset. The track stays in
         // that inset and ends before the tools and the column scrollbar.
         pane.child(
@@ -677,7 +847,7 @@ impl Editor {
                 .flex_1()
                 .min_h_0()
                 .child(list)
-                .child(scrollbar::list_track("records", &self.grid_scroll, None)),
+                .child(scrollbar::list_track("records", &self.grid_scroll, changed)),
         )
         .when(show_tools, |d| {
             d.child(scrollbar::strip("grid-tools", tools, 30.))
@@ -698,7 +868,40 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
-    use super::{Columns, ViewState, delimited, display, label, primary};
+    use super::{
+        Columns, ViewState, delimited, display, label, pages, primary, px, record_window,
+        visible_records,
+    };
+
+    #[test]
+    fn paging_preserves_partial_rows_and_uses_confirmed_records() {
+        assert_eq!(visible_records(px(-33.5), px(99.), 40), 1..5);
+        assert_eq!(visible_records(px(-2000.), px(99.), 40), 37..40);
+        let row = "\"a\nb\",c\r\n";
+        let text = row.repeat(40) + "\"pending";
+        let table = delimited::index_prefix(&text, ',', false, false);
+        let bytes = 7..7 + text.len();
+        let at = |i| 7 + i * row.len();
+        let window =
+            |visible, target, next| record_window(&table, bytes.clone(), visible, target, next);
+        assert_eq!(window(9..31, None, true), None);
+        assert_eq!(window(9..31, None, false), None);
+        assert_eq!(window(8..30, None, false), Some(at(8)..at(30)));
+        assert_eq!(window(10..32, None, true), Some(at(10)..at(32)));
+        assert_eq!(window(20..40, None, true), Some(at(20)..at(40)));
+        assert_eq!(window(9..31, Some(31), true), Some(at(31)..at(32)));
+        assert_eq!(window(9..31, Some(8), false), Some(at(8)..at(9)));
+    }
+
+    #[test]
+    fn a_full_byte_window_with_few_records_can_move_both_ways() {
+        let row = "x".repeat(pages::BLOCK - 2) + "\t\n";
+        let text = row.repeat(2);
+        let table = delimited::index_prefix(&text, '\t', false, false);
+        let window = |next| record_window(&table, 0..text.len(), 0..2, None, next);
+        assert_eq!(window(true), Some(row.len()..text.len()));
+        assert_eq!(window(false), Some(0..row.len()));
+    }
 
     #[test]
     fn thumb_uses_its_travel_and_preserves_the_grab_point() {

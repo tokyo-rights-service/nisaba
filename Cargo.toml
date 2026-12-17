@@ -1,6 +1,6 @@
 [package]
 name = "nisaba"
-version = "0.1.0-preview.4"
+version = "0.1.0-preview.5"
 repository = "https://github.com/tokyo-rights-service/nisaba"
 homepage = "https://nisaba.rights.tokyo"
 edition = "2024"

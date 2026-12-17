@@ -49,7 +49,9 @@ Run `NISABA_TEST_VERTICAL_ONLY=1 sh tests/xvfb.sh` for vertical dragging, wheel 
 
 Run `NISABA_TEST_RESIZE_ONLY=1 sh tests/xvfb.sh` to check independent pane widths, restored split ratios and editing the last column of a wide table. Run `NISABA_TEST_TAB_CLOSE_ONLY=1 sh tests/xvfb.sh` to check closing a background tab, canceling a discard and keeping unsaved notes when a window closes.
 
-The preview 4 builds passed startup and session restoration checks on a Windows ARM64 PC. The x64 build ran under emulation. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
+Run `NISABA_TEST_PAGING_ONLY=1 sh tests/xvfb.sh` for continuous scrolling and line jumps in large files. Add `NISABA_PAGING_ROWS=7500000` for a 240 MB sample. Run `cargo test --locked --features desktop --bin nisaba bridge:: -- --test-threads=1` to check local message authentication and validation.
+
+Windows startup and session restoration checks use a Windows ARM64 PC with x64 emulation for the x64 build. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
 
 ## Windows desktop builds from WSL
 
@@ -78,7 +80,7 @@ With the WSL environment above, the Rust documentation component (including COPY
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/nisaba"
 bash packaging/windows/package.sh arm64
 bash packaging/windows/package.sh x64
-cd builds/0.1.0-preview.4
+cd builds/0.1.0-preview.5
 cat *.exe.sha256 > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```

@@ -16,6 +16,79 @@ pub(super) fn map_page(
     state.head = map(h, h >= a);
 }
 
+// The owner receives requests from all inputs, including detached windows.
+// A pending request belongs to that input alone, not to the document reader.
+impl Editor {
+    pub(crate) fn watch_paging(input: &Entity<Input>, cx: &mut Context<Self>) {
+        cx.subscribe(input, |s, source, _: &input::NearEnd, cx| {
+            s.extend_input(&source, cx);
+        })
+        .detach();
+    }
+
+    pub(crate) fn continue_paging(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index == self.active && self.input.read(cx).awaiting_page() {
+            self.extend_input(&self.input.clone(), cx);
+        }
+        let doc = self.tabs[index].file.document();
+        let waiting: Vec<_> = self
+            .views
+            .peers
+            .iter()
+            .filter(|p| doc.same_document(p.revision) && p.input.read(cx).awaiting_page())
+            .map(|p| p.input.clone())
+            .collect();
+        for source in waiting {
+            self.extend_input(&source, cx);
+        }
+    }
+
+    fn extend_input(&mut self, source: &Entity<Input>, cx: &mut Context<Self>) {
+        if self.draft.is_some()
+            || self.views.editing.is_some()
+            || self.confirm.is_some()
+            || self.panel.is_some()
+            || self.file_menu.is_some()
+            || self.keyboard.page.is_some()
+            || self.macros.playing()
+            || self.macros.recording
+        {
+            return;
+        }
+        if source == &self.input {
+            let tab = self.tab();
+            let Some((page, state)) = source.update(cx, |i, cx| i.extend_page(tab, &tab.page, cx))
+            else {
+                return;
+            };
+            let tab = self.tab_mut();
+            tab.page = page;
+            tab.selection = state;
+            self.refresh_rows(cx);
+            self.refresh_find(cx);
+        } else {
+            let Some(peer) = self.views.peers.iter_mut().find(|p| &p.input == source) else {
+                return;
+            };
+            let Some(index) = tab_index(&self.tabs, peer.revision) else {
+                return;
+            };
+            let tab = &self.tabs[index];
+            if !peer.current(tab.file.document()) {
+                return;
+            }
+            let Some((page, _)) = source.update(cx, |i, cx| i.extend_page(tab, &peer.page, cx))
+            else {
+                return;
+            };
+            peer.page = page;
+            peer.message.clear();
+        }
+        self.schedule(cx);
+        cx.notify();
+    }
+}
+
 impl Peer {
     pub(super) fn current(&self, doc: &Document) -> bool {
         self.revision == doc.revision() || self.anchor.as_ref().is_some_and(|a| doc.same_edits(a))

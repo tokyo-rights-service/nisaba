@@ -74,6 +74,40 @@ impl Buffer {
         self.breaks().count
     }
 
+    /// Byte offset of a one-based physical line, including the empty line
+    /// after a final break. The first lookup can populate lazy subtree counts.
+    pub fn line_start(&self, number: usize) -> Option<usize> {
+        let mut remaining = number.checked_sub(1)?;
+        if remaining == 0 {
+            return Some(0);
+        }
+        match &self.0.as_ref()?.body {
+            Body::Branch(left, right) => {
+                let breaks = left.breaks();
+                // A break belongs to the subtree containing its final byte.
+                let split_crlf = breaks.ends_cr && right.byte(0) == Some(b'\n');
+                let before = breaks.count - usize::from(split_crlf);
+                if remaining <= before {
+                    left.line_start(number)
+                } else {
+                    right.line_start(number - before).map(|at| left.len() + at)
+                }
+            }
+            Body::Piece { data, span } => {
+                let bytes = &data.as_bytes()[span.clone()];
+                for (i, &byte) in bytes.iter().enumerate() {
+                    if byte == b'\n' || (byte == b'\r' && bytes.get(i + 1) != Some(&b'\n')) {
+                        remaining -= 1;
+                        if remaining == 0 {
+                            return Some(i + 1);
+                        }
+                    }
+                }
+                None
+            }
+        }
+    }
+
     fn breaks(&self) -> Breaks {
         let Some(node) = &self.0 else {
             return Breaks::default();
@@ -314,6 +348,47 @@ mod tests {
                 );
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn line_starts_handle_empty_text_mixed_endings_and_every_piece_split() -> Result<()> {
+        for text in ["", "猫", "猫\r\n麦\n\r\r\n\n最後\r", "\n\n", "先\r\n次"] {
+            let mut starts = vec![0];
+            let mut chars = text.char_indices().peekable();
+            while let Some((i, c)) = chars.next() {
+                if c == '\n' || (c == '\r' && !matches!(chars.peek(), Some((_, '\n')))) {
+                    starts.push(i + 1);
+                }
+            }
+            let buffer = Buffer::from(Arc::from(text));
+            for at in (0..=text.len()).filter(|&i| text.is_char_boundary(i)) {
+                let (a, b) = buffer.split(at)?;
+                let tree = Buffer::join(a, b);
+                for (i, &pos) in starts.iter().enumerate() {
+                    assert_eq!(tree.line_start(i + 1), Some(pos), "{text:?} split {at}");
+                }
+                assert_eq!(tree.line_start(0), None);
+                assert_eq!(tree.line_start(starts.len() + 1), None);
+                assert_eq!(tree.line_start(usize::MAX), None);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn distant_line_lookup_tracks_edits_and_preserves_the_snapshot() -> Result<()> {
+        let mut text = Buffer::default();
+        let piece = Buffer::from(Arc::from("字\r\n".repeat(16384)));
+        for _ in 0..128 {
+            text = Buffer::join(text, piece.clone());
+        }
+        let line = 1_000_001;
+        let expected = (line - 1) * "字\r\n".len();
+        assert_eq!(text.line_start(line), Some(expected));
+        let edited = text.replace(3..5, "文")?;
+        assert_eq!(edited.line_start(line), Some(expected + "字文".len()));
+        assert_eq!(text.line_start(line), Some(expected));
         Ok(())
     }
 

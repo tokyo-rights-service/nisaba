@@ -1,10 +1,17 @@
 # nisaba user guide
 
-nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. Start with [installation and checksum verification](Installation.md) for [Windows preview 0.1.0-preview.4](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.4).
+nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. Start with [installation and checksum verification](Installation.md) for [Windows preview 0.1.0-preview.5](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.5).
 
 **Use copies of trusted, non-sensitive files.** The editor can overwrite files. [Recovery](Recovery.md) can store unsaved text and paths locally in plain text. The preview uses unsigned installers and manual updates.
 
-## New in preview 4
+## New in preview 5
+
+- **Scroll continuously through [large files](Large-files.md#scroll-through-a-large-file).** Scroll or move the cursor toward either end of the current range to reveal more text or CSV and TSV rows. Each split pane and window keeps its own position.
+- **Jump to a line with [Ctrl+G](Large-files.md#go-to-a-line).** In the main pane of either window, enter a line number anywhere in the text loaded so far.
+- **Keep folder names in view.** Scrolling vertically in the [folder sidebar](Files-and-windows.md#folders-and-tabs) now preserves its horizontal position.
+- **Security fixes.** nisaba now uses a common API for OS-generated connection keys and applies stricter checks to incoming messages when opening files from another instance or exchanging data with [seere](Using-seere.md). Existing version 1 connections remain compatible.
+
+## Display language and scrolling
 
 - [Choose your display language](Settings-and-shortcuts.md#change-the-display-language). nisaba follows your system language or lets you choose English, Japanese, Simplified Chinese or Korean for all open windows. This guide uses the English labels.
 - [Scroll vertically](Files-and-windows.md#vertical-scrolling) in the editor, tables, Markdown previews, JSON trees, lists and dialogs. Drag the thumb or click the track at the right edge. In a short window, an outer scrollbar lets you reach both stacked panes.

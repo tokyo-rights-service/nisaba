@@ -45,6 +45,38 @@ fn selected_macro(
 }
 
 impl Editor {
+    // A detached editor can keep an older snapshot while its visible page
+    // stays unchanged. A line lookup needs the entire loaded prefix.
+    pub(crate) fn refresh_line_source(&mut self, cx: &App) -> Result<()> {
+        let Some(v) = &self.projection else {
+            return Ok(());
+        };
+        let owner = self.document_owner(cx)?;
+        let stale = tr!(
+            "原文の更新後にもう一度操作してください",
+            "Try again after the source updates",
+            "请在源文本更新后重试",
+            "원문 업데이트가 끝나면 다시 시도하세요"
+        );
+        let group = owner.views.group(v.id).context(stale)?;
+        let peer = owner.views.peer(&v.source).context(stale)?;
+        let i = tab_index(&owner.tabs, self.doc().revision()).context(stale)?;
+        let file = &owner.tabs[i].file;
+        let doc = file.document();
+        ensure!(
+            group.input() == &v.source
+                && !group.composing(cx)
+                && peer.current(doc)
+                && peer.page == self.tab().visible()
+                && doc.same_edits(&self.doc().stream_anchor()),
+            stale
+        );
+        if doc.revision() != self.doc().revision() {
+            self.tab_mut().file = file.stage_view();
+        }
+        Ok(())
+    }
+
     // Stored commands are shared. Keep the selection by stable command ID:
     // deleting a macro in another window must not silently retarget F7.
     fn adopt_catalog(&mut self, other: &Editor, cx: &App) {
