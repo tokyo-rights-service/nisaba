@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>nisaba の使い方</title>
+  <meta name="description" content="ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画像を選ぶと大きく表示できます。">
+  <meta property="og:title" content="nisaba の使い方">
+  <meta property="og:description" content="ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画像を選ぶと大きく表示できます。">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/guide">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/guide">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/guide">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/guide-en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/guide-ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/guide-zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="index.html" aria-label="nisaba トップ"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="index.html">nisaba トップ</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="言語">
+        <a lang="ja" hreflang="ja" href="guide.html" aria-current="page">日本語</a>
+        <a lang="en" hreflang="en" href="guide-en.html">English</a>
+        <a lang="ko" hreflang="ko" href="guide-ko.html">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="guide-zh-CN.html">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="inner guide-head">
+      <a href="index.html">← nisaba トップ</a>
+      <h1>nisaba の使い方</h1>
+      <p>ダウンロードした練習用ファイルを nisaba にドラッグして、架空のパン屋の仕込み表、レシピ、商品データを編集してみましょう。画像を選ぶと大きく表示できます。</p>
+      <div class="files">
+        <strong>練習用ファイル</strong>
+        <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
+        <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
+        <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <section class="inner walk" id="table">
+      <div>
+        <span class="kicker">01　CSV / TSV</span>
+        <h2>仕込数を 24 から 28 に変更</h2>
+        <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>bakery.tsv を開き、右上で「表」を選びます。</li>
+          <li>「くるみの丸パン」の仕込数 <code>24</code> をダブルクリックし、<code>28</code> に書き換えます。</li>
+          <li><kbd>Ctrl+Enter</kbd> で適用して「分割」に切り替えます。原文の同じ行で 28 の前後にタブが残っていることを確かめます。</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/standard-menu.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="仕込み表で「くるみの丸パン」の行を選択した画面"></a>
+    </section>
+    <section class="inner walk" id="markdown">
+      <div>
+        <span class="kicker">02　Markdown</span>
+        <h2>レシピのチェックリストを更新</h2>
+        <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>recipe.md を開き、「分割」を選びます。</li>
+          <li>右側の「手順」で「生地をこねる」にチェックを入れます。</li>
+          <li>左側の原文で <code>[ ]</code> が <code>[x]</code> に変わります。「プレビュー」を選ぶと読みやすい表示でレシピ全体を確認できます。</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/recipe.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="Markdown のレシピとプレビューを左右に並べた画面"></a>
+    </section>
+    <section class="inner walk" id="json">
+      <div>
+        <span class="kicker">03　JSON</span>
+        <h2>商品の単価を変更</h2>
+        <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>bread.json を開き、「分割」を選びます。</li>
+          <li>右側のツリーで「単価」をダブルクリックし、数値のまま <code>220</code> を <code>240</code> に変更します。</li>
+          <li><kbd>Ctrl+Enter</kbd> で適用して、原文を確認します。ツリーで「材料」を開くと、配列の中身もたどれます。</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/bread.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="商品データの JSON 原文とツリーを表示した画面"></a>
+    </section>
+    <section class="inner tips">
+      <h2>保存と復元について</h2>
+      <p>例題では適用した変更を Ctrl+Z で元に戻せます。Ctrl+S は開いているファイルを上書きします。別名で残すには Ctrl+Shift+S で新しいファイル名を指定してください。</p>
+      <p>復元機能は試験段階です。既定では未保存の内容も復元用に端末内に記録されます。大切な文書は別途バックアップしてください。</p>
+      <p>表を読み取り専用で調べたり、2つの集計を比べたりするには、姉妹アプリの <a href="https://seere.rights.tokyo/">seere</a> もご覧ください。</p>
+    </section>
+    <section class="inner tips" id="install">
+      <h2>インストールと更新</h2>
+      <p>「設定」→「システム」→「バージョン情報」の「システムの種類」を確認してください。x64 ベースなら x64、ARM ベースなら ARM64 を選びます。</p>
+      <p>インストーラーは未署名です。Windows が警告を表示したり、実行をブロックしたりする場合があります。保護機能は有効なままにしてください。 大切な原本や機密情報は避け、テスト用のコピーでお試しください。</p>
+      <p>お使いの PC に合うインストーラーを実行し、スタートメニューから nisaba を起動します。更新は手動です。作業を保存してアプリを終了し、GitHub Releases で新しい版の変更内容を確認してからインストールしてください。</p>
+      <div class="actions">
+        <a href="index.html#download" class="button">Windows 版を入手 <span aria-hidden="true">↓</span></a>
+        <a href="https://github.com/tokyo-rights-service/nisaba/releases">GitHub Releases <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">ソースコードは MIT ライセンス</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">キャラクター・ロゴ等の権利は別途留保します。</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">上に戻る <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

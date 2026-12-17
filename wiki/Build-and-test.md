@@ -1,0 +1,80 @@
+# Build and test nisaba
+
+Use a Rust 2024 toolchain and the native build dependencies for GPUI 0.3. The development checks used Rust 1.100.1. Linux testing used X11, XKB, Fontconfig, FreeType, a Japanese font and a graphics driver. The desktop feature is optional so core tests can run without a display.
+
+```sh
+cargo test --locked
+cargo run --locked --features desktop --bin nisaba
+cargo run --locked --features desktop --bin nisaba -- notes.md data.tsv example.json
+```
+
+In a development shell, point `NISABA_STATE_DIR` at a fresh local directory to isolate test settings and recovery records from your usual profile. The desktop build currently uses Japanese labels. The intended macOS modifier is Command where this guide shows Ctrl.
+
+## Optional desktop integration
+
+Explorer and Finder integration is optional. The development helpers leave your default applications unchanged. Registration has been tested with simulated system settings. Native menu testing is pending.
+
+- On Windows, run `./tools/windows-shell.ps1 Install -Executable ./builds/nisaba-windows-arm64-dev.exe -WhatIf` from PowerShell to preview registration. Replace the executable path with your own and omit `-WhatIf` to install. Use `Status`, `Update` or `Uninstall` with the same path. Uninstall before moving the executable. The program path cannot contain a percent sign. The [Explorer helper](https://github.com/tokyo-rights-service/nisaba/blob/main/tools/windows-shell.ps1) adds **nisaba で開く** and Open with entries for common text formats.
+- On Apple Silicon with Python 3 and the Xcode command line tools, use `python3 tools/macos/shell.py bundle target/debug/nisaba ./nisaba.app` to make an ad hoc signed development app. After placing the app, run `python3 tools/macos/shell.py install /Applications/nisaba.app` with its actual path to add **nisaba で開く** under Finder’s Services menu. Repeat to update the service. Use `uninstall` with the same path before moving or deleting the app.
+
+## Verify
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --features desktop -- -D warnings
+cargo test --locked --all-targets --features desktop -- --include-ignored
+cargo run --locked --release --example measure -- 250 index tsv
+```
+
+For the Linux GUI checks, install Xvfb, xauth, libXtst and Python 3. Build the desktop binary and run the tests from the repository root.
+
+```sh
+cargo build --locked --features desktop --bin nisaba
+NISABA_TEST_CONTINUOUS=1 sh tests/xvfb.sh
+```
+
+The test starts a private X server and uses temporary documents and settings. Add `NISABA_TEST_LARGE=1000` to exercise crash recovery, resume, full byte comparison and scrolling in the large-file tests. Allow at least 2 GB of temporary disk space for that run.
+
+Use `NISABA_TEST_OPEN_ONLY=1 sh tests/xvfb.sh` for launch and drop handling. [Windows concurrent launch checks](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-open.ps1) use temporary profiles. [Windows registration checks](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-shell.ps1) use in-memory keys. Run `sh tests/macos-shell.sh` to check the bundle and service with simulated Apple tools.
+
+Use `NISABA_TEST_WINDOW_RECOVERY_ONLY=1 sh tests/xvfb.sh` to check repeated crashes, partial damage and manual checkpoints. Use `NISABA_TEST_PANES_ONLY=1 sh tests/xvfb.sh` to test split editing, shared undo, saving and window recovery in isolation. Set `NISABA_TEST_WINDOW_FORMATS_ONLY=1` to exercise the separate window's structured editing and splits. Add `NISABA_TEST_WINDOW_STREAM=1` for a 240 MB CSV edit during loading. The [Windows multi-window test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-panes.ps1) checks both builds using a temporary session.
+
+For the two-window menu checks, run `NISABA_TEST_MENU_ONLY=1 sh tests/xvfb.sh`. Run `NISABA_TEST_DISPLAY_ONLY=1 sh tests/xvfb.sh` separately for the screen layout tests. The [Windows multi-window test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-panes.ps1) accepts `-CheckDisplay` for the placement tests.
+
+The Windows preview executables passed startup and shutdown checks on a Windows ARM64 PC. The x64 build ran under emulation. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
+
+## Windows desktop builds from WSL
+
+GPUI 0.3 needs compiled D3D11 shaders. Without them a cross-compiled debug executable can run without displaying a window. The build checks for all 16 shader objects. Native Windows builds can use the Windows SDK shader compiler directly.
+
+In WSL, use Python 3, LLVM-MinGW on PATH including the target-specific windres tools, Windows interoperability and the Rust Windows targets. Configure the corresponding Cargo linkers and C/C++ cross-compilers. The helper compiles the locked renderer’s HLSL using the Windows host’s D3DCompiler_47. Run it again after a GPUI upgrade.
+
+```sh
+sh tools/wsl-shaders.sh
+export GPUI_SHADERS_DIR="$PWD/target/gpui-shaders"
+export CARGO_TARGET_DIR="$PWD/target/windows"
+cargo build --locked --features desktop --bin nisaba \
+    --target aarch64-pc-windows-gnullvm --target x86_64-pc-windows-gnullvm
+mkdir -p builds
+cp target/windows/aarch64-pc-windows-gnullvm/debug/nisaba.exe builds/nisaba-windows-arm64-dev.exe
+cp target/windows/x86_64-pc-windows-gnullvm/debug/nisaba.exe builds/nisaba-windows-x64-dev.exe
+```
+
+Run [the startup test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-startup.ps1) in Windows PowerShell on a Windows ARM64 machine with x64 emulation. It uses isolated directories under the Windows temporary directory. It opens a synthetic folder and file, checks the window, closes the app, relaunches without arguments, and verifies the journal after both runs.
+
+## Package Windows installers
+
+With the WSL environment above, the Rust documentation component (including COPYRIGHT-library.html) and NSIS 3 on PATH, run the [packaging script](https://github.com/tokyo-rights-service/nisaba/blob/main/packaging/windows/package.sh) from the repository root. It builds release binaries, collects license notices and writes unsigned installers with separate SHA-256 files under `builds/<version>/`.
+
+```sh
+export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/nisaba"
+bash packaging/windows/package.sh arm64
+bash packaging/windows/package.sh x64
+cd builds/0.1.0-preview.1
+cat *.exe.sha256 > SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+Review the [artwork terms](https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md) before distributing a build. The software and the brand artwork have separate terms.
+
+[Guide home](Home.md) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Source](https://github.com/tokyo-rights-service/nisaba)

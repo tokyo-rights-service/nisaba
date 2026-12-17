@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>nisaba — A text editor for notes, tables and structured files</title>
+  <meta name="description" content="nisaba is a free, open-source text editor. Write a draft, fix a single CSV cell or preview a Markdown page. Work with the files on your computer, even offline.">
+  <meta property="og:title" content="nisaba — A text editor for notes, tables and structured files">
+  <meta property="og:description" content="nisaba is a free, open-source text editor. Write a draft, fix a single CSV cell or preview a Markdown page. Work with the files on your computer, even offline.">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/en">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/en">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="download.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="#top" aria-label="nisaba home"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="guide-en.html">Guide</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="Language">
+        <a lang="ja" hreflang="ja" href="index.html">日本語</a>
+        <a lang="en" hreflang="en" href="en.html" aria-current="page">English</a>
+        <a lang="ko" hreflang="ko" href="ko.html">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="zh-CN.html">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero inner">
+      <div>
+        <p class="formats">TXT <i aria-hidden="true">✦</i> CSV <i aria-hidden="true">✦</i> TSV <i aria-hidden="true">✦</i> Markdown <i aria-hidden="true">✦</i> JSON</p>
+        <h1>Write a note.<br><span>Edit a table.</span></h1>
+        <p class="intro">nisaba is a free, open-source text editor. Write a draft, fix a single CSV cell or preview a Markdown page. Work with the files on your computer, even offline.</p>
+        <div class="actions">
+          <a href="#download" class="button">Get nisaba for Windows <span aria-hidden="true">↓</span></a>
+          <a href="guide-en.html">Read the guide <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="meta">Preview · Japanese interface · x64 / ARM64</p>
+      </div>
+      <div class="mascot" aria-hidden="true">
+        <img src="nisaba-empty.png" alt="" width="1254" height="1254" fetchpriority="high">
+        <i></i><i></i><i></i><i></i>
+      </div>
+    </section>
+    <section class="overview">
+      <div class="inner">
+        <div class="section-title">
+          <h2>One file, different views</h2>
+          <div class="picker" role="group" aria-label="Choose a file type"></div>
+        </div>
+        <section class="example" id="table" data-format="CSV / TSV">
+          <div class="copy">
+            <span class="kicker">CSV / TSV</span>
+            <h3>Fix a single cell</h3>
+            <p>Open a CSV or TSV file as a table and double-click a cell to edit it. Check the source alongside the table to see delimiters and empty fields.</p>
+            <a href="guide-en.html#table">Try the example <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/standard-menu.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="Bakery production sheet with the walnut roll row selected"></a>
+        </section>
+        <section class="example" id="markdown" data-format="Markdown">
+          <div class="copy">
+            <span class="kicker">Markdown</span>
+            <h3>Preview as you write</h3>
+            <p>Keep Markdown source on the left and a preview on the right. See how headings and tables look, and tick off tasks as you go.</p>
+            <a href="guide-en.html#markdown">Try the example <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/recipe.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="Markdown recipe shown alongside its preview"></a>
+        </section>
+        <section class="example" id="json" data-format="JSON">
+          <div class="copy">
+            <span class="kicker">JSON</span>
+            <h3>Explore a JSON tree</h3>
+            <p>Expand nested objects and arrays. Check keys, values and types at a glance, then edit a value or copy its path.</p>
+            <a href="guide-en.html#json">Try the example <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/bread.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="Product data in JSON source and tree views"></a>
+        </section>
+      </div>
+    </section>
+    <section id="download" class="inner">
+      <div class="download-grid">
+        <div>
+          <span class="kicker">v0.1.0-preview.1</span>
+          <h2>Windows preview</h2>
+          <p>In Windows, open Settings → System → About and check System type. Choose x64 for an x64-based processor or ARM64 for an Arm-based processor.</p>
+          <p>This preview has a Japanese interface. The Mac version and stable release are in development.</p>
+        </div>
+        <div>
+          <dl>
+            <div id="x64">
+              <dt>Windows x64 <small hidden>✦ Suggested for this PC</small></dt>
+              <dd>Intel or AMD processors</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-x64-setup.exe" aria-label="Get nisaba for Windows · x64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+            <div id="arm64">
+              <dt>Windows ARM64 <small hidden>✦ Suggested for this PC</small></dt>
+              <dd>Arm processors such as Snapdragon</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-arm64-setup.exe" aria-label="Get nisaba for Windows · arm64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+          </dl>
+          <p class="files"><a href="https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.1">Release notes <span aria-hidden="true">↗</span></a> <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/SHA256SUMS">SHA-256 checksums <span aria-hidden="true">↓</span></a></p>
+        </div>
+      </div>
+      <aside>
+        <p>The installers are unsigned. Windows may warn you or block the installation. Keep Windows protections enabled.</p>
+        <p>Test the preview with copies of trusted, non-sensitive files. Updates are manual. <a href="guide-en.html#install">Install and update <span aria-hidden="true">→</span></a></p>
+      </aside>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">Source code under the MIT license</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">All rights reserved for character art, logos and other branding.</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">Back to top <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Using nisaba</title>
+  <meta name="description" content="Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The app and samples are in Japanese. Select a screenshot to enlarge it.">
+  <meta property="og:title" content="Using nisaba">
+  <meta property="og:description" content="Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The app and samples are in Japanese. Select a screenshot to enlarge it.">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/guide-en">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/guide-en">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/guide">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/guide-en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/guide-ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/guide-zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="en.html" aria-label="nisaba home"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="en.html">nisaba home</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="Language">
+        <a lang="ja" hreflang="ja" href="guide.html">日本語</a>
+        <a lang="en" hreflang="en" href="guide-en.html" aria-current="page">English</a>
+        <a lang="ko" hreflang="ko" href="guide-ko.html">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="guide-zh-CN.html">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="inner guide-head">
+      <a href="en.html">← nisaba home</a>
+      <h1>Using nisaba</h1>
+      <p>Try editing a bakery’s production sheet, recipe and product data. Download the practice files and drag them into nisaba. The app and samples are in Japanese. Select a screenshot to enlarge it.</p>
+      <div class="files">
+        <strong>Practice files</strong>
+        <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
+        <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
+        <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <section class="inner walk" id="table">
+      <div>
+        <span class="kicker">01　CSV / TSV</span>
+        <h2>Change the batch size from 24 to 28</h2>
+        <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>Open bakery.tsv and choose <b lang="ja">表</b> (Table) at the top right.</li>
+          <li>In the walnut roll row (<span lang="ja">くるみの丸パン</span>), double-click <code>24</code> and replace it with <code>28</code>.</li>
+          <li>Press <kbd>Ctrl+Enter</kbd> to apply. Choose <b lang="ja">分割</b> (Split) and check that the tabs on either side of 28 are still there in the source.</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/standard-menu.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="Bakery production sheet with the walnut roll row selected"></a>
+    </section>
+    <section class="inner walk" id="markdown">
+      <div>
+        <span class="kicker">02　Markdown</span>
+        <h2>Update the recipe checklist</h2>
+        <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>Open recipe.md and choose <b lang="ja">分割</b> (Split).</li>
+          <li>In the preview, check the second task, <span lang="ja">生地をこねる</span> (knead the dough).</li>
+          <li>The source changes from <code>[ ]</code> to <code>[x]</code>. Choose <b lang="ja">プレビュー</b> (Preview) to read the entire recipe.</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/recipe.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="Markdown recipe shown alongside its preview"></a>
+    </section>
+    <section class="inner walk" id="json">
+      <div>
+        <span class="kicker">03　JSON</span>
+        <h2>Change the unit price</h2>
+        <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>Open bread.json and choose <b lang="ja">分割</b> (Split).</li>
+          <li>Double-click <span lang="ja">単価</span> (unit price) in the tree and change <code>220</code> to <code>240</code>. Keep the number type.</li>
+          <li>Press <kbd>Ctrl+Enter</kbd> to apply and check the source. Expand <span lang="ja">材料</span> (ingredients) to explore the array.</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/bread.png" title="Enlarge screenshot"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="Product data in JSON source and tree views"></a>
+    </section>
+    <section class="inner tips">
+      <h2>Saving and recovery</h2>
+      <p>Use Ctrl+Z to undo a change in any example. Ctrl+S overwrites the file you opened. To save a copy under a new name, press Ctrl+Shift+S.</p>
+      <p>Session recovery is experimental. By default, the recovery data on your computer includes unsaved text. Keep separate backups of important files.</p>
+      <p>For read-only table inspection and comparisons of grouped totals, try our companion app <a href="https://seere.rights.tokyo/en">seere</a>.</p>
+    </section>
+    <section class="inner tips" id="install">
+      <h2>Install and update</h2>
+      <p>In Windows, open Settings → System → About and check System type. Choose x64 for an x64-based processor or ARM64 for an Arm-based processor.</p>
+      <p>The installers are unsigned. Windows may warn you or block the installation. Keep Windows protections enabled. Test the preview with copies of trusted, non-sensitive files.</p>
+      <p>Run the installer for your processor and start nisaba from the Start menu. Updates are manual. Save your work, close nisaba, then review the notes on GitHub Releases and install the new version.</p>
+      <div class="actions">
+        <a href="en.html#download" class="button">Get nisaba for Windows <span aria-hidden="true">↓</span></a>
+        <a href="https://github.com/tokyo-rights-service/nisaba/releases">GitHub Releases <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">Source code under the MIT license</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">All rights reserved for character art, logos and other branding.</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">Back to top <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

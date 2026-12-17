@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>nisaba — 文章も表も編集できるテキストエディター</title>
+  <meta name="description" content="nisaba は無料のオープンソースエディターです。メモを書き、CSV の一つのセルを直し、Markdown の仕上がりを確かめる。いつものファイルを、手元のパソコンで編集できます。">
+  <meta property="og:title" content="nisaba — 文章も表も編集できるテキストエディター">
+  <meta property="og:description" content="nisaba は無料のオープンソースエディターです。メモを書き、CSV の一つのセルを直し、Markdown の仕上がりを確かめる。いつものファイルを、手元のパソコンで編集できます。">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="download.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="#top" aria-label="nisaba トップ"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="guide.html">使い方</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="言語">
+        <a lang="ja" hreflang="ja" href="index.html" aria-current="page">日本語</a>
+        <a lang="en" hreflang="en" href="en.html">English</a>
+        <a lang="ko" hreflang="ko" href="ko.html">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="zh-CN.html">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero inner">
+      <div>
+        <p class="formats">TXT <i aria-hidden="true">✦</i> CSV <i aria-hidden="true">✦</i> TSV <i aria-hidden="true">✦</i> Markdown <i aria-hidden="true">✦</i> JSON</p>
+        <h1>文章を書く。<br><span>表を直す。</span></h1>
+        <p class="intro">nisaba は無料のオープンソースエディターです。メモを書き、CSV の一つのセルを直し、Markdown の仕上がりを確かめる。いつものファイルを、手元のパソコンで編集できます。</p>
+        <div class="actions">
+          <a href="#download" class="button">Windows 版を入手 <span aria-hidden="true">↓</span></a>
+          <a href="guide.html">使い方を見る <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="meta">プレビュー版 · 日本語 UI · x64 / ARM64</p>
+      </div>
+      <div class="mascot" aria-hidden="true">
+        <img src="nisaba-empty.png" alt="" width="1254" height="1254" fetchpriority="high">
+        <i></i><i></i><i></i><i></i>
+      </div>
+    </section>
+    <section class="overview">
+      <div class="inner">
+        <div class="section-title">
+          <h2>ファイルに合わせて、<wbr>表示を切り替える</h2>
+          <div class="picker" role="group" aria-label="表示例の選択"></div>
+        </div>
+        <section class="example" id="table" data-format="CSV / TSV">
+          <div class="copy">
+            <span class="kicker">CSV / TSV</span>
+            <h3>表の中で、一か所だけ修正</h3>
+            <p>CSV や TSV を表として開き、目的のセルをダブルクリック。原文と表を並べれば、区切り文字や空欄も確認できます。</p>
+            <a href="guide.html#table">サンプルで試す <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/standard-menu.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="仕込み表で「くるみの丸パン」の行を選択した画面"></a>
+        </section>
+        <section class="example" id="markdown" data-format="Markdown">
+          <div class="copy">
+            <span class="kicker">Markdown</span>
+            <h3>書きながら、仕上がりを確認</h3>
+            <p>左に Markdown の原文、右にプレビューを表示。見出しや表の配置を見ながら、チェックリストを更新できます。</p>
+            <a href="guide.html#markdown">サンプルで試す <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/recipe.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="Markdown のレシピとプレビューを左右に並べた画面"></a>
+        </section>
+        <section class="example" id="json" data-format="JSON">
+          <div class="copy">
+            <span class="kicker">JSON</span>
+            <h3>ツリーをたどって、値を編集</h3>
+            <p>入れ子になった JSON を展開し、キー、値、型を見比べられます。選んだ値のパスもコピーできます。</p>
+            <a href="guide.html#json">サンプルで試す <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/bread.png" title="画像を拡大"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="商品データの JSON 原文とツリーを表示した画面"></a>
+        </section>
+      </div>
+    </section>
+    <section id="download" class="inner">
+      <div class="download-grid">
+        <div>
+          <span class="kicker">v0.1.0-preview.1</span>
+          <h2>Windows プレビュー版</h2>
+          <p>「設定」→「システム」→「バージョン情報」の「システムの種類」を確認してください。x64 ベースなら x64、ARM ベースなら ARM64 を選びます。</p>
+          <p>アプリの表示言語は日本語です。Mac 版と正式版は準備中です。</p>
+        </div>
+        <div>
+          <dl>
+            <div id="x64">
+              <dt>Windows x64 <small hidden>✦ この端末におすすめ</small></dt>
+              <dd>Intel・AMD 搭載 PC</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-x64-setup.exe" aria-label="Windows 版を入手 · x64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+            <div id="arm64">
+              <dt>Windows ARM64 <small hidden>✦ この端末におすすめ</small></dt>
+              <dd>Snapdragon などの ARM 搭載 PC</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-arm64-setup.exe" aria-label="Windows 版を入手 · arm64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+          </dl>
+          <p class="files"><a href="https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.1">リリースノート <span aria-hidden="true">↗</span></a> <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/SHA256SUMS">SHA-256 確認用ファイル <span aria-hidden="true">↓</span></a></p>
+        </div>
+      </div>
+      <aside>
+        <p>インストーラーは未署名です。Windows が警告を表示したり、実行をブロックしたりする場合があります。保護機能は有効なままにしてください。</p>
+        <p>大切な原本や機密情報は避け、テスト用のコピーでお試しください。 更新は手動です。 <a href="guide.html#install">インストールと更新 <span aria-hidden="true">→</span></a></p>
+      </aside>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">ソースコードは MIT ライセンス</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">キャラクター・ロゴ等の権利は別途留保します。</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">上に戻る <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

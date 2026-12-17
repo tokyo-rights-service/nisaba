@@ -1,0 +1,1510 @@
+//! GPUI interaction probe. The editor widget mirrors a single revision. Only
+//! committed changes are sent to the shared document, never IME pre-edit text.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+mod automation;
+mod bridge;
+mod seere;
+
+fn bridge_hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
+    use hmac::{Hmac, KeyInit, Mac};
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
+    mac.update(data);
+    mac.finalize().into_bytes().into()
+}
+mod chrome;
+mod commands;
+mod external;
+mod file_ops;
+mod find;
+mod find_scan;
+mod folders;
+mod grep;
+mod icons;
+mod input;
+mod key_store;
+mod keyboard;
+mod keymap;
+mod loading;
+mod macro_store;
+mod md;
+mod metrics;
+mod operations;
+mod options_panel;
+mod pages;
+mod panes;
+mod placement;
+mod preferences;
+mod session;
+mod settings;
+mod theme;
+mod tree;
+mod view;
+mod workspace;
+
+use anyhow::{Context as _, Result, ensure};
+use gpui::{Context, prelude::*, *};
+use input::{Changed, Input, ViewState};
+use nisaba::{
+    codec::{Charset, Codec},
+    delimited,
+    document::{Document, Revision},
+    json, markdown,
+    storage::FileSession,
+};
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+const UTF8: Codec = Codec {
+    charset: Charset::Utf8,
+    bom: false,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum Mode {
+    #[default]
+    Text,
+    Tsv,
+    Csv,
+    Markdown,
+    Json,
+    Jsonc,
+    Jsonl,
+    Ndjson,
+}
+impl Mode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Text => "原文",
+            Self::Tsv => "TSV",
+            Self::Csv => "CSV",
+            Self::Markdown => "Markdown",
+            Self::Json => "JSON",
+            Self::Jsonc => "JSONC",
+            Self::Jsonl => "JSONL",
+            Self::Ndjson => "NDJSON",
+        }
+    }
+    fn for_path(path: &Path) -> Self {
+        match path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "tsv" => Self::Tsv,
+            "csv" => Self::Csv,
+            "md" | "markdown" => Self::Markdown,
+            "json" => Self::Json,
+            "jsonc" => Self::Jsonc,
+            "jsonl" => Self::Jsonl,
+            "ndjson" => Self::Ndjson,
+            _ => Self::Text,
+        }
+    }
+    fn delimiter(self) -> char {
+        if self == Self::Csv { ',' } else { '\t' }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum TableLayout {
+    Source,
+    #[default]
+    Split,
+    Table,
+}
+
+struct Tab {
+    views: panes::Saved,
+    md: md::Settings,
+    tree: tree::Settings,
+    table_layout: TableLayout,
+    simple: bool,
+    // None follows editor preferences, zero explicitly means no header.
+    linked_header: Option<usize>,
+    linked_empty: Option<(Revision, usize, char, u64, usize)>,
+    crlf: bool,
+    pinned: bool,
+    page: Range<usize>,
+    loading: loading::Loading,
+    file: FileSession,
+    mode: Mode,
+    selection: ViewState,
+    rescued: Option<String>,
+}
+impl Tab {
+    #[cfg(test)]
+    fn blank() -> Self {
+        Self::configured(&preferences::Options::default())
+    }
+    fn configured(opts: &preferences::Options) -> Self {
+        let mut tab = Self::opened(
+            FileSession::draft(Document::new(""), opts.encoding.codec()),
+            opts.mode,
+        );
+        tab.crlf = opts.crlf;
+        tab
+    }
+    fn opened(file: FileSession, mode: Mode) -> Self {
+        Self {
+            views: Default::default(),
+            md: Default::default(),
+            tree: Default::default(),
+            table_layout: Default::default(),
+            simple: false,
+            linked_header: None,
+            linked_empty: None,
+            crlf: cfg!(windows),
+            pinned: false,
+            page: 0..0,
+            loading: Default::default(),
+            file,
+            mode,
+            selection: ViewState::default(),
+            rescued: None,
+        }
+    }
+    fn history(&mut self, redo: bool) {
+        let doc = self.file.document_mut();
+        if let Some(at) = doc.history_cursor(redo) {
+            if redo {
+                doc.redo();
+            } else {
+                doc.undo();
+            }
+            self.selection = ViewState::select(at, at);
+            if self.file.is_streamed() {
+                self.loading.index.invalidate(0);
+                self.page = 0..0;
+            }
+        }
+    }
+    fn title(&self) -> String {
+        let name = self
+            .file
+            .path()
+            .and_then(Path::file_name)
+            .map(|n| n.to_string_lossy())
+            .unwrap_or("新規メモ".into());
+        self.rescued
+            .as_ref()
+            .map_or_else(|| name.into_owned(), |n| format!("救出・{n}"))
+    }
+}
+
+#[derive(Clone)]
+enum Target {
+    Cell(usize, usize),
+    Token(Box<json::Node>, json::Kind),
+}
+struct Draft {
+    cell_line: Option<u64>,
+    target: Target,
+    version: Revision,
+    label: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Confirm {
+    Quit,
+    Tab(Revision),
+}
+
+enum Panel {
+    Recovery,
+    Markdown(md::Paste),
+    Views,
+    Seere(seere::Plan),
+    Existing(Revision),
+    Display,
+    Paste(input::PasteRequest),
+}
+
+struct Editor {
+    menu: chrome::State,
+    projection: Option<panes::Projection>,
+    views: panes::Hub,
+    linking: bool,
+    preferences: options_panel::Panel,
+    keyboard: keyboard::Keyboard,
+    macros: automation::Controls,
+    find: find::Find,
+    panel: Option<Panel>,
+    file_menu: Option<operations::Menu>,
+    file_name: Entity<Input>,
+    file_focus: FocusHandle,
+    restore_focus: bool,
+    workspace: workspace::Workspace,
+    filter: Entity<Input>,
+    tabs: Vec<Tab>,
+    active: usize,
+    input: Entity<Input>,
+    draft: Option<Draft>,
+    notice: String,
+    retry: std::collections::VecDeque<PathBuf>,
+    preview: md::Preview,
+    tree: tree::Tree,
+    rows: Option<pages::Rows>,
+    row_scan: Option<Task<()>>,
+    grid_scroll: UniformListScrollHandle,
+    grid_cursor: Option<(usize, usize, usize)>,
+    grid: view::Grid,
+    footer_state: Option<(usize, usize, bool, bool, usize)>,
+    artwork: Arc<Image>,
+    confirm: Option<Confirm>,
+    recovery: session::Autosave,
+    normal: placement::Normal,
+    save_bounds: Option<Task<()>>,
+}
+
+#[derive(Clone)]
+enum Command {
+    Recovery,
+    RecordSession,
+    ShowUnsaved(Revision),
+    Seere(seere::Action),
+    Keyboard(keyboard::Action),
+    Source(&'static str, bool),
+    Cycle(bool),
+    Macro(automation::Action),
+    Find(find::Action),
+    Display,
+    DismissPanel,
+    PasteAll,
+    ToggleGuides(input::Toggle),
+    Files(operations::Action),
+    Workspace(workspace::Action),
+    View(panes::Action),
+    Navigate(pages::Move),
+    MainWindow,
+    SidePage(Option<pages::Move>),
+    ToggleRead,
+    New,
+    Open,
+    Retry(Charset),
+    Save,
+    SaveCopy,
+    SaveUtf8,
+    Tab(usize),
+    Show(Mode),
+    TableLayout(TableLayout),
+    Simple,
+    TableHeader,
+    Undo,
+    Redo,
+    Edit(Target),
+    Apply,
+    Cancel,
+    Format(bool),
+    Json(tree::Action),
+    JsonType(json::Kind),
+    Markdown(md::Action),
+    CloseTab,
+    DiscardTab,
+    KeepAndQuit,
+    DiscardAndQuit,
+    CancelQuit,
+    Dismiss,
+}
+
+fn difference<'a>(old: &str, new: &'a str) -> (Range<usize>, &'a str) {
+    let common = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let start = old.floor_char_boundary(common);
+    let same_end = old[start..]
+        .bytes()
+        .rev()
+        .zip(new[start..].bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let end = old.ceil_char_boundary(old.len() - same_end);
+    (start..end, &new[start..new.len() - (old.len() - end)])
+}
+
+impl Editor {
+    fn tab(&self) -> &Tab {
+        &self.tabs[self.active]
+    }
+    fn tab_mut(&mut self) -> &mut Tab {
+        &mut self.tabs[self.active]
+    }
+    fn doc(&self) -> &Document {
+        self.tab().file.document()
+    }
+    fn doc_mut(&mut self) -> &mut Document {
+        self.tab_mut().file.document_mut()
+    }
+
+    fn new(settings: settings::Settings, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(Input::new);
+        let initial = Tab::configured(&settings.options);
+        input.update(cx, |w, _| *w.settings_mut() = settings);
+        let filter = cx.new(Input::filter);
+        cx.subscribe(&filter, |app: &mut Self, widget, &Changed, cx| {
+            app.workspace.filter(widget.read(cx).text());
+            cx.notify();
+        })
+        .detach();
+        cx.subscribe(&input, |app: &mut Self, _, event: &input::Recorded, cx| {
+            if app.macros.recording && app.draft.is_none() {
+                match event {
+                    input::Recorded::Command(step) => app.capture_step(step.clone(), cx),
+                    input::Recorded::Unsupported => {
+                        app.stop_recording("入力を相対位置に変換できないため記録を停止しました", cx)
+                    }
+                }
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe(&input, |app: &mut Self, _, event: &input::Scrolled, cx| {
+            app.scroll_markdown(event.0, cx);
+        })
+        .detach();
+        let mut previous_view = None;
+        cx.observe(&input, move |app: &mut Self, input, cx| {
+            let widget = input.read(cx);
+            let state = widget.state();
+            if app.draft.is_none()
+                && let Some((rev, at, _, _, _)) = app.tab().linked_empty
+                && (state.head != state.anchor
+                    || state.head + app.tab().visible().start != at
+                    || rev != app.doc().revision())
+            {
+                app.tab_mut().linked_empty = None;
+            }
+            let current = (
+                state.head,
+                state.anchor,
+                widget.composing(),
+                widget.measured(),
+                widget.selection_count(),
+            );
+            if app.footer_state != Some(current) || widget.text().is_empty() {
+                if app.footer_state.is_none_or(|prev| prev.0 != state.head) {
+                    app.follow_markdown(state.head);
+                }
+                app.follow_json(state);
+                app.footer_state = Some(current);
+                cx.notify()
+            }
+            let position = (state.anchor, state.head, state.scroll);
+            if previous_view
+                .replace(position)
+                .is_some_and(|old| old != position)
+                && app.draft.is_none()
+                && app.projection.is_none()
+            {
+                app.schedule(cx);
+            }
+        })
+        .detach();
+        cx.subscribe(&input, |app, _, request: &input::PasteRequest, cx| {
+            if app.file_menu.is_none() && app.panel.is_none() && app.draft.is_none() {
+                app.notice.clear();
+                app.confirm = None;
+                app.panel = Some(Panel::Paste(request.clone()));
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe(&input, |app, widget, &Changed, cx| {
+            app.confirm = None;
+            if app.draft.is_none() {
+                let input = widget.read(cx);
+                if let Err(e) = app.tab_mut().update_page(input.text(), input.state()) {
+                    if app.macros.recording {
+                        app.stop_recording("原文を更新できないため記録を停止しました", cx);
+                    }
+                    app.notice = e.to_string();
+                    app.sync(cx);
+                } else if app.tab().file.is_streamed() && app.tab().page.len() > 2 * pages::BLOCK {
+                    app.sync(cx);
+                } else {
+                    app.refresh_preview(cx);
+                    app.refresh_json(cx);
+                    app.refresh_find(cx);
+                }
+                app.schedule(cx);
+            }
+            cx.notify()
+        })
+        .detach();
+        cx.observe_self(|app: &mut Self, cx| app.sync_views(cx))
+            .detach();
+        let artwork = icons::artwork();
+        Self::with_input(initial, input, filter, artwork, None, cx)
+    }
+
+    fn with_input(
+        initial: Tab,
+        input: Entity<Input>,
+        filter: Entity<Input>,
+        artwork: Arc<Image>,
+        projection: Option<panes::Projection>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let primary = projection.is_none();
+        let macros = automation::Controls::new(primary, cx);
+        Self {
+            projection,
+            views: Default::default(),
+            preferences: Default::default(),
+            menu: Default::default(),
+            keyboard: keyboard::Keyboard::new(&macros, primary, cx),
+            panel: None,
+            find: find::Find::new(cx),
+            macros,
+            file_menu: None,
+            file_name: cx.new(Input::filter),
+            file_focus: cx.focus_handle(),
+            restore_focus: false,
+            workspace: Default::default(),
+            filter,
+            tabs: vec![initial],
+            active: 0,
+            input,
+            draft: None,
+            notice: String::new(),
+            retry: Default::default(),
+            preview: md::Preview::new(cx),
+            tree: tree::Tree::new(cx),
+            rows: Some(pages::Rows::default()),
+            row_scan: None,
+            grid_scroll: Default::default(),
+            grid_cursor: None,
+            grid: view::Grid::new(cx),
+            footer_state: None,
+            confirm: None,
+            linking: false,
+            recovery: session::Autosave::default(),
+            normal: placement::Normal::default(),
+            save_bounds: None,
+            artwork,
+        }
+    }
+
+    fn sync(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.projection {
+            self.input = view.source.clone();
+        }
+        self.tab_mut().views.hidden = false;
+        self.workspace.tabs.scroll_to_item(
+            self.tabs[..self.active]
+                .iter()
+                .filter(|t| !t.views.hidden)
+                .count(),
+        );
+        let range = self.tab_mut().prepare();
+        let text = self.tab().visible_text();
+        self.refresh_rows(cx);
+        let tab = self.tab();
+        self.input
+            .update(cx, |w, cx| w.set_document(text, range, tab, cx));
+        self.refresh_preview(cx);
+        self.refresh_json(cx);
+        self.refresh_find(cx);
+        cx.notify();
+    }
+
+    fn open(&mut self, path: PathBuf, codec: Option<Codec>, cx: &mut Context<Self>) -> Result<()> {
+        ensure!(
+            self.draft.is_none()
+                && self.keyboard.page.is_none()
+                && !self.macros.recording
+                && !self.macros.playing()
+                && !self.macros.composing(cx)
+                && !self.input.read(cx).composing()
+                && !self.views.composing(cx)
+                && !self.filter.read(cx).composing()
+                && !self.find.composing(cx),
+            "編集中の入力を確定してください"
+        );
+        self.confirm = None;
+        self.remember_selection(cx);
+        self.active = self.load_document(path.clone(), codec, false, cx)?;
+        self.workspace.opened(&path);
+        self.retry.retain(|p| p != &path);
+        self.notice.clear();
+        self.sync(cx);
+        self.schedule(cx);
+        Ok(())
+    }
+
+    fn load_document(
+        &mut self,
+        path: PathBuf,
+        codec: Option<Codec>,
+        background: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<usize> {
+        folders::check_file(&path)
+            .context("ファイルの場所を確認できません。フォルダを更新してください")?;
+        session::check_destination(&path)?;
+        if let Some(i) = self
+            .tabs
+            .iter()
+            .position(|t| t.file.path() == Some(path.as_path()))
+        {
+            return Ok(i);
+        }
+        let meta = path.metadata()?;
+        ensure!(meta.is_file(), "通常ファイルを選んでください");
+        let (file, reader) = if meta.len() > 8 * 1024 * 1024 {
+            let (file, reader) = FileSession::start_stream(&path)?;
+            (file, Some(reader))
+        } else {
+            let file = FileSession::open(&path, codec).inspect_err(|_| {
+                if !background && !self.retry.contains(&path) {
+                    self.retry.push_back(path.clone());
+                }
+            })?;
+            (file, None)
+        };
+        ensure!(
+            file.path() == Some(path.as_path()),
+            "ファイルの場所が変わりました"
+        );
+        let mut mode = Mode::for_path(&path);
+        if file.is_streamed() && mode.structured() {
+            mode = Mode::Text
+        }
+        self.tabs.push(Tab::opened(file, mode));
+        let index = self.tabs.len() - 1;
+        self.tabs[index].views.hidden = background;
+        if let Some(reader) = reader {
+            self.start_reader(index, reader, cx);
+        }
+        Ok(index)
+    }
+
+    fn open_prompt(&mut self, folders: bool, cx: &mut Context<Self>) {
+        let prompt = cx.prompt_for_paths(PathPromptOptions {
+            files: !folders,
+            directories: folders,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let result = prompt.await;
+            let _ = this.update(cx, |s, cx| {
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        s.open_paths(paths, cx);
+                    }
+                    Ok(Ok(None)) => (),
+                    _ => s.notice = "ファイル選択を利用できません。起動引数から開けます".into(),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn save_prompt(&mut self, codec: Codec, link: Option<seere::Pending>, cx: &mut Context<Self>) {
+        self.save_prompt_at(self.active, self.tab().mode, codec, link, cx);
+    }
+    fn save_prompt_at(
+        &mut self,
+        index: usize,
+        mode: Mode,
+        codec: Codec,
+        link: Option<seere::Pending>,
+        cx: &mut Context<Self>,
+    ) {
+        let suggested = match mode {
+            Mode::Markdown => "議事録.md",
+            Mode::Tsv => "明細.tsv",
+            Mode::Csv => "明細.csv",
+            Mode::Json => "作品.json",
+            Mode::Jsonc => "作品.jsonc",
+            Mode::Jsonl => "作品.jsonl",
+            Mode::Ndjson => "作品.ndjson",
+            _ => "メモ.txt",
+        };
+        let home = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let path = cx.prompt_for_new_path(&home, Some(suggested));
+        let version = self.tabs[index].file.document().revision();
+        cx.spawn(async move |this, cx| {
+            let result = path.await;
+            let _ = this.update(cx, |s, cx| {
+                let target = s
+                    .tabs
+                    .iter()
+                    .position(|t| t.file.document().revision() == version);
+                s.notice = match (result, target) {
+                    (Ok(Ok(Some(path))), Some(tab))
+                        if link.as_ref().is_none_or(|l| l.current(s, tab, cx))
+                            && s.panel.is_none()
+                            && s.keyboard.page.is_none()
+                            && s.file_menu.is_none()
+                            && s.confirm.is_none()
+                            && s.draft.is_none()
+                            && s.views.editing.is_none()
+                            && !s.input.read(cx).composing()
+                            && !s.views.composing(cx)
+                            && !s.find.composing(cx)
+                            && !s.macros.playing()
+                            && !s.macros.composing(cx) =>
+                    {
+                        if s.tabs[tab].file.is_streamed() {
+                            if let Err(e) = s.save_stream_at(tab, Some((path, codec)), link, cx) {
+                                s.notice = e.to_string();
+                            }
+                            cx.notify();
+                            return;
+                        }
+                        match session::check_destination(&path)
+                            .and_then(|_| s.tabs[tab].file.save_as_new(&path, codec))
+                        {
+                            Ok(()) => {
+                                if s.active == tab {
+                                    s.input.update(cx, |w, cx| w.update_codec(codec, cx));
+                                }
+                                s.saved_tab(tab, cx);
+                                if let Some(link) = link {
+                                    s.saved_in_seere(tab, link, cx);
+                                    cx.notify();
+                                    return;
+                                }
+                                format!("{} で保存しました", codec.charset.name())
+                            }
+                            Err(e) => e.to_string(),
+                        }
+                    }
+                    (Ok(Ok(Some(_))), _) => "文書が変わったため保存を中止しました".into(),
+                    (Ok(Ok(None)), _) => String::new(),
+                    _ => "保存先を選べませんでした".into(),
+                };
+                // A cancelled Save As may refer to an earlier revision of the
+                // same tab, even after other tabs have moved or been closed.
+                if let Some(owner) = s
+                    .tabs
+                    .iter()
+                    .find(|t| t.file.document().same_document(version))
+                {
+                    s.views
+                        .notify_document(owner.file.document().revision(), &s.notice);
+                }
+                cx.notify()
+            });
+        })
+        .detach();
+    }
+
+    fn start_field(&mut self, target: Target, cx: &mut Context<Self>) -> Result<()> {
+        let source = self.tab().visible_text();
+        let mut cell_line = None;
+        let (label, text) = match &target {
+            Target::Cell(row, col) => {
+                let rows = self.aligned_rows(&source)?;
+                let index = self.tab().table(&source[rows.skip..]);
+                let mut cells = index
+                    .cells(*row, *col..*col + 1)
+                    .context("行が変わりました")?;
+                ensure!(*col < index.width, "列が変わりました");
+                let cell = cells.pop();
+                cell_line =
+                    Some((rows.physical + index.line(*row).context("行が変わりました")?) as u64);
+                if self.macros.recording {
+                    ensure!(
+                        !self.tab().simple && cell.is_some(),
+                        "単純区切り・欠損列の編集は記録できません"
+                    );
+                }
+                let suffix = if cell.is_some() {
+                    ""
+                } else {
+                    "（適用時に列を追加）"
+                };
+                (
+                    format!("{} 行 {} 列{suffix}", row + rows.count + 1, col + 1),
+                    cell.map(|cell| cell.value).unwrap_or_default(),
+                )
+            }
+            Target::Token(n, _) => (
+                tree::label(n, self.tab().mode),
+                source
+                    .get(n.range.clone())
+                    .context("位置が変わりました")?
+                    .to_owned(),
+            ),
+        };
+        if let Some(view) = &self.projection {
+            self.input = view.field.clone();
+            self.input
+                .update(cx, |field, cx| field.inherit_display(&view.source, cx));
+        }
+        self.draft = Some(Draft {
+            cell_line,
+            target,
+            version: self.doc().revision(),
+            label,
+        });
+        self.input.update(cx, |input, cx| {
+            let range = ViewState::select(0, text.len());
+            input.set(text, range, cx)
+        });
+        Ok(())
+    }
+
+    fn apply_field(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let draft = self.draft.as_ref().context("編集対象がありません")?;
+        let source = self.tab().visible_text();
+        let text = self.input.read(cx).text();
+        let patch = match &draft.target {
+            Target::Cell(row, col) => {
+                let rows = self.aligned_rows(&source)?;
+                self.tab().cell_patch(&source, rows, *row, *col, text)?
+            }
+            Target::Token(n, kind) => {
+                let dialect = self.tab().mode.dialect().context("JSON 表示のみ")?;
+                if *kind != n.kind {
+                    ensure!(
+                        json::nodes(text)?[0].kind == *kind,
+                        "変更先の型と入力した値が異なります"
+                    );
+                }
+                json::replace_value(&source, n, text, dialect, *kind != n.kind)?
+            }
+        };
+        let mut range = patch.0.start..patch.0.start + patch.1.len();
+        let removed = patch.0.len();
+        let inserted = patch.1.len();
+        // Row extension prefixes the encoded field with new separators.
+        // They must not be replaced by the next keystroke in the source.
+        let cell = if let (Target::Cell(_, col), Some(line)) = (&draft.target, draft.cell_line) {
+            let delimiter = self.tab().mode.delimiter();
+            range.start += patch
+                .1
+                .bytes()
+                .take_while(|b| *b == delimiter as u8)
+                .count();
+            Some((delimiter, line, col + 1))
+        } else {
+            None
+        };
+        let version = draft.version;
+        let step = if self.macros.recording
+            && let Target::Cell(row, column) = draft.target
+        {
+            let delimiter = self.tab().mode.delimiter();
+            let base = nisaba::macros::record_at(&source, delimiter, self.tab().selection.head)?;
+            let rows = row as i64 - base as i64;
+            if patch.0.is_empty() && patch.1.is_empty() {
+                range = self
+                    .tab()
+                    .table(&source)
+                    .cells(row, column..column + 1)
+                    .and_then(|mut cells| cells.pop())
+                    .context("セルがありません")?
+                    .range;
+                Some(nisaba::macros::Step::SelectCell {
+                    delimiter,
+                    rows,
+                    column,
+                })
+            } else {
+                Some(nisaba::macros::Step::Cell {
+                    delimiter,
+                    rows,
+                    column,
+                    value: text.to_owned(),
+                })
+            }
+        } else {
+            None
+        };
+        self.doc_mut().apply(version, vec![patch])?;
+        if let Some(step) = step {
+            self.tab_mut().selection = ViewState::select(range.start, range.end);
+            self.capture_step(step, cx);
+        }
+        if version != self.doc().revision() {
+            if self.tab().file.is_streamed() {
+                let old = self.tab().page.clone();
+                self.tab_mut().loading.index.invalidate(old.start);
+                let end = old.end + inserted - removed;
+                self.tab_mut().page = old.start..end;
+            }
+            self.tab_mut().selection = ViewState::select(range.start, range.end);
+            self.tab_mut().linked_empty = cell
+                .filter(|_| range.is_empty())
+                .map(|(d, l, c)| (self.doc().revision(), range.start, d, l, c));
+        }
+        self.draft = None;
+        Ok(())
+    }
+
+    fn run(&mut self, cmd: Command, win: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        if matches!(self.panel, Some(Panel::Views)) && matches!(cmd, Command::View(_)) {
+            self.panel = None;
+        }
+        if self.panel.is_some() {
+            self.notice.clear();
+            match cmd {
+                Command::DismissPanel => self.panel = None,
+                Command::RecordSession if matches!(self.panel, Some(Panel::Recovery)) => {
+                    self.remember_window(win, cx);
+                    self.checkpoint(cx);
+                }
+                Command::ShowUnsaved(revision) if matches!(self.panel, Some(Panel::Recovery)) => {
+                    self.show_unsaved(revision, cx)?;
+                    self.panel = None;
+                }
+                Command::Markdown(action) => return self.markdown_panel_action(action, cx),
+                Command::Seere(action) => return self.seere_action(action, cx),
+                Command::ToggleGuides(toggle) if matches!(self.panel, Some(Panel::Display)) => {
+                    let input = self.document_owner(cx)?.input.clone();
+                    input.update(cx, |w, cx| w.toggle(toggle, cx))?;
+                }
+                Command::PasteAll if matches!(self.panel, Some(Panel::Paste(_))) => {
+                    if let Some(Panel::Paste(request)) = self.panel.take() {
+                        self.input
+                            .update(cx, |w, cx| w.paste_all(&request, win, cx))?;
+                    }
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
+        let confirmation = self.confirm.take();
+        if matches!(cmd, Command::CancelQuit) {
+            return Ok(());
+        }
+        if let Command::Files(action) = cmd {
+            return self.file_action(action, cx);
+        }
+        if let Command::JsonType(kind) = cmd {
+            ensure!(!self.input.read(cx).composing(), "変換を確定してください");
+            if let Some(Draft {
+                target: Target::Token(n, selected),
+                ..
+            }) = &mut self.draft
+                && tree::scalar(n.kind)
+                && tree::scalar(kind)
+            {
+                *selected = kind;
+                self.notice.clear();
+            }
+            return Ok(());
+        }
+        if !matches!(cmd, Command::Apply | Command::Cancel) {
+            self.ready_to_close(cx)?;
+        } else {
+            ensure!(
+                !self.input.read(cx).composing(),
+                "日本語入力を確定してください"
+            );
+        }
+        self.remember_selection(cx);
+        if confirmation == Some(Confirm::Quit)
+            && matches!(cmd, Command::DiscardAndQuit | Command::KeepAndQuit)
+        {
+            ensure!(
+                !self.views.pending_macros(),
+                "別窓に未保存のマクロがあります"
+            );
+            ensure!(
+                !self.tabs.iter().any(|t| t.loading.saving),
+                "保存が完了してから終了してください"
+            );
+            if let Err(e) = self.flush(true, matches!(cmd, Command::DiscardAndQuit), cx) {
+                self.confirm = confirmation;
+                return Err(e);
+            }
+            self.remember_window(win, cx);
+            self.views.close_windows(cx);
+            win.remove_window();
+            return Ok(());
+        }
+        self.notice.clear();
+        if matches!(cmd, Command::Save | Command::SaveCopy | Command::SaveUtf8) {
+            ensure!(self.doc().complete(), "読み込みが終わるまで保存できません");
+            ensure!(!self.tab().loading.saving, "保存中です");
+        }
+        if self.tab().file.is_streamed()
+            && matches!(
+                cmd,
+                Command::Format(_)
+                    | Command::Markdown(_)
+                    | Command::Json(_)
+                    | Command::Show(
+                        Mode::Json | Mode::Jsonc | Mode::Jsonl | Mode::Ndjson | Mode::Markdown
+                    )
+            )
+        {
+            anyhow::bail!("大容量ファイルは原文・CSV・TSV に対応しています");
+        }
+        match cmd {
+            Command::Seere(action) => return self.seere_action(action, cx),
+            Command::ToggleGuides(toggle) => {
+                let input = self.document_owner(cx)?.input.clone();
+                input.update(cx, |w, cx| w.toggle(toggle, cx))?;
+                return Ok(());
+            }
+            Command::Recovery => {
+                self.panel = Some(Panel::Recovery);
+                return Ok(());
+            }
+            Command::RecordSession
+            | Command::ShowUnsaved(_)
+            | Command::DismissPanel
+            | Command::PasteAll => return Ok(()),
+            Command::Display => {
+                self.panel = Some(Panel::Display);
+                return Ok(());
+            }
+            Command::Keyboard(_)
+            | Command::Source(..)
+            | Command::Files(_)
+            | Command::Find(_)
+            | Command::Macro(_) => unreachable!(),
+            Command::Cycle(next) => self.active = self.next_tab(next),
+            Command::Workspace(action) => return self.workspace_action(action, cx),
+            Command::View(action) => return self.view_action(action, win, cx),
+            Command::MainWindow | Command::SidePage(_) => unreachable!(),
+            Command::Navigate(m) => {
+                self.page_move(m, cx);
+                return Ok(());
+            }
+            Command::ToggleRead => return self.toggle_read(cx),
+            Command::CloseTab if self.has_window(self.active) => return self.close_remembered(cx),
+            Command::CloseTab if self.doc().dirty() => {
+                self.confirm = Some(Confirm::Tab(self.doc().revision()));
+                return Ok(());
+            }
+            Command::CloseTab => return self.close_remembered(cx),
+            Command::DiscardTab if confirmation == Some(Confirm::Tab(self.doc().revision())) => {
+                return self.close_remembered(cx);
+            }
+            Command::New => {
+                self.active = self.tabs.len();
+                self.tabs
+                    .push(Tab::configured(&self.input.read(cx).settings().options))
+            }
+            Command::Tab(n) => self.active = n,
+            Command::Open => {
+                self.open_prompt(false, cx);
+                return Ok(());
+            }
+            Command::Retry(charset) => {
+                let path = self
+                    .retry
+                    .front()
+                    .cloned()
+                    .context("ファイルを選択してください")?;
+                return self.open(
+                    path,
+                    Some(Codec {
+                        charset,
+                        bom: false,
+                    }),
+                    cx,
+                );
+            }
+            Command::Save if self.tab().file.path().is_some() => {
+                if let Some(path) = self.tab().file.path() {
+                    session::check_destination(path)?;
+                }
+                if self.tab().file.is_streamed() {
+                    return self.save_stream(None, None, cx);
+                }
+                self.tab_mut().file.save()?;
+                self.after_save(cx);
+                self.notice = "保存しました".into();
+                return Ok(());
+            }
+            Command::SaveCopy | Command::Save | Command::SaveUtf8 => {
+                let codec = if matches!(cmd, Command::SaveUtf8) {
+                    UTF8
+                } else {
+                    self.tab().file.codec()
+                };
+                self.save_prompt(codec, None, cx);
+                return Ok(());
+            }
+            Command::Simple | Command::TableHeader | Command::TableLayout(_) => {
+                ensure!(
+                    matches!(self.tab().mode, Mode::Csv | Mode::Tsv),
+                    "CSV または TSV を表示してください"
+                );
+                if let Command::TableLayout(layout) = cmd {
+                    self.tab_mut().table_layout = layout;
+                } else if matches!(cmd, Command::Simple) {
+                    self.tab_mut().simple = !self.tab().simple;
+                    self.tab_mut().linked_empty = None;
+                    self.refresh_rows(cx);
+                    self.refresh_find(cx);
+                } else {
+                    let header = self.tab().header(cx, &self.input);
+                    self.tab_mut().linked_header = Some(usize::from(header == 0));
+                }
+                self.schedule(cx);
+                return Ok(());
+            }
+            Command::Show(mode) => {
+                self.tab_mut().mode = mode;
+                self.refresh_rows(cx);
+                self.refresh_preview(cx);
+                self.refresh_json(cx);
+                self.refresh_find(cx);
+                self.schedule(cx);
+                return Ok(());
+            }
+            Command::Undo => self.tab_mut().history(false),
+            Command::Redo => self.tab_mut().history(true),
+            Command::Edit(target) => {
+                self.hide_find(cx);
+                self.start_field(target, cx)?;
+                return Ok(());
+            }
+            Command::Cancel => self.draft = None,
+            Command::Apply => self.apply_field(cx)?,
+            Command::Json(action) => return self.json_action(action, cx),
+            Command::JsonType(_) => unreachable!(),
+            Command::Format(pretty) => {
+                let source = self.tab().visible_text();
+                let formatted = json::format_document(
+                    &source,
+                    self.tab().mode.dialect().context("JSON 表示のみ")?,
+                    pretty,
+                    self.input.read(cx).settings().options.indent,
+                )?;
+                let (range, change) = difference(&source, &formatted);
+                let pos = range.start + change.len();
+                if source != formatted {
+                    self.doc_mut().replace(range, change)?;
+                    self.tab_mut().selection = ViewState::select(pos, pos);
+                }
+            }
+            Command::Markdown(action) => return self.markdown_action(action, cx),
+            Command::DiscardAndQuit
+            | Command::KeepAndQuit
+            | Command::DiscardTab
+            | Command::CancelQuit => return Ok(()),
+            Command::Dismiss => {
+                self.retry.pop_front();
+                return Ok(());
+            }
+        }
+        self.sync(cx);
+        self.schedule(cx);
+        Ok(())
+    }
+
+    fn ready_to_close(&self, cx: &Context<Self>) -> Result<()> {
+        ensure!(
+            self.views.editing.is_none(),
+            "別窓の編集を適用またはキャンセルしてください"
+        );
+        ensure!(
+            !self.views.composing(cx),
+            "分割・別窓の変換を確定してください"
+        );
+        ensure!(!self.macros.playing(), "マクロの再生を停止してください");
+        ensure!(
+            !self.macros.composing(cx),
+            "マクロ欄の入力を確定してください"
+        );
+        ensure!(self.keyboard.page.is_none(), "コマンド画面を閉じてください");
+        ensure!(self.panel.is_none(), "ダイアログを閉じてください");
+        ensure!(self.file_menu.is_none(), "ファイル操作を完了してください");
+        ensure!(
+            !self.input.read(cx).composing(),
+            "日本語入力を確定してください"
+        );
+        ensure!(
+            !self.filter.read(cx).composing(),
+            "絞り込みの入力を確定してください"
+        );
+        ensure!(!self.find.composing(cx), "検索欄の入力を確定してください");
+        ensure!(self.draft.is_none(), "値を適用またはキャンセルしてください");
+        Ok(())
+    }
+
+    fn remember_window(&mut self, win: &Window, cx: &App) {
+        if self.input.read(cx).settings().options.window
+            && !self.preferences.reset_position
+            && let Err(error) = self.normal.remember(win, cx)
+        {
+            self.notice = format!("主画面の位置を記録できませんでした（{error}）");
+        }
+    }
+
+    fn request_quit(&mut self, win: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.views.pending_macros() {
+            self.notice = "別窓でマクロの記録を停止し、保存または破棄してください".into();
+        } else if self.macros.recording || !self.macros.pending.is_empty() {
+            self.macros.visible = true;
+            self.macros.status = if self.macros.recording {
+                "終了する前に記録を停止してください"
+            } else {
+                "記録を保存または破棄してから終了してください"
+            }
+            .into();
+            self.notice = self.macros.status.clone();
+        } else if self.tabs.iter().any(|t| t.loading.saving) {
+            self.notice = "保存が完了してから終了してください".into();
+        } else if let Err(e) = self.ready_to_close(cx) {
+            self.notice = e.to_string();
+        } else if self.tabs.iter().any(|t| t.file.document().dirty()) {
+            self.confirm = Some(Confirm::Quit);
+        } else if let Err(e) = self.flush(true, false, cx) {
+            self.confirm = Some(Confirm::Quit);
+            self.notice = e.to_string();
+        } else {
+            self.remember_window(win, cx);
+            self.views.close_windows(cx);
+            return true;
+        }
+        cx.notify();
+        false
+    }
+
+    fn dispatch(&mut self, cmd: Command, win: &mut Window, cx: &mut Context<Self>) {
+        if self.projection.is_some() {
+            self.dispatch_window(cmd, win, cx);
+            return;
+        }
+        if self.macros.playing() {
+            match cmd {
+                Command::Tab(n) if n != self.active => self.macros.cancel(Some(n)),
+                Command::Macro(automation::Action::Stop) => self.macros.cancel(None),
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
+        if let Command::SidePage(m) = cmd {
+            self.side_page(m, win, cx);
+            return;
+        }
+        if self.route_split(&cmd, win, cx) {
+            return;
+        }
+        if let Command::Keyboard(action) = cmd {
+            if matches!(
+                action,
+                keyboard::Action::Preferences(options_panel::Action::Open)
+            ) && matches!(self.panel, Some(Panel::Display))
+            {
+                self.panel = None;
+            }
+            if let Err(e) = self.keyboard_action(action, win, cx) {
+                if self.keyboard.page.is_some() {
+                    self.keyboard.message = e.to_string();
+                } else {
+                    self.notice = e.to_string();
+                }
+            }
+            cx.notify();
+            return;
+        }
+        if self.keyboard.page.is_some() {
+            return;
+        }
+        if let Command::Source(key, extend) = cmd {
+            if self.preview_only() || self.tree_only() || (self.table_only() && key != "c") {
+                return;
+            }
+            if self.tree.focus.is_focused(win) && key != "c" {
+                self.notice = "Enter で値を編集するか、Esc で原文へ戻ってください".into();
+                cx.notify();
+                return;
+            }
+            if self.grid.focus.is_focused(win) && matches!(key, "x" | "v") {
+                self.notice = "Enter でセルを開いてから切り取り・貼り付けを行ってください".into();
+                cx.notify();
+                return;
+            }
+            if self.tab().file.is_streamed() && matches!(key, "home" | "end") {
+                self.dispatch(
+                    Command::Navigate(if key == "home" {
+                        pages::Move::First
+                    } else {
+                        pages::Move::Last
+                    }),
+                    win,
+                    cx,
+                );
+            } else {
+                self.input
+                    .update(cx, |input, cx| input.invoke(key, extend, win, cx));
+            }
+            return;
+        }
+        if let Command::Macro(action) = cmd {
+            if let Err(e) = self.macro_action(action, win, cx) {
+                self.macros.status = e.to_string();
+                self.notice = e.to_string();
+            }
+            if matches!(
+                action,
+                automation::Action::Save | automation::Action::Remove | automation::Action::Bind(_)
+            ) {
+                self.keyboard.refresh(&self.macros);
+            }
+            cx.notify();
+            return;
+        }
+        if self.macros.recording
+            && !matches!(
+                cmd,
+                Command::Find(_)
+                    | Command::Edit(Target::Cell(..))
+                    | Command::Apply
+                    | Command::Cancel
+                    | Command::ToggleGuides(_)
+                    | Command::Save
+                    | Command::Workspace(workspace::Action::Toolbar | workspace::Action::Sidebar)
+            )
+        {
+            self.macros.status = "この操作の前に記録を停止してください".into();
+            cx.notify();
+            return;
+        }
+        if let Command::Find(action) = cmd {
+            if let Err(e) = self.find_action(action, win, cx) {
+                if self.find.visible {
+                    self.find.status = e.to_string();
+                } else {
+                    self.notice = e.to_string();
+                }
+            }
+            cx.notify();
+            return;
+        }
+        self.dispatch_edit(cmd, win, cx)
+    }
+
+    fn dispatch_edit(&mut self, cmd: Command, win: &mut Window, cx: &mut Context<Self>) {
+        let return_tree = (self.tree.focus.is_focused(win)
+            && matches!(
+                cmd,
+                Command::Json(tree::Action::CopyPath | tree::Action::Expand)
+                    | Command::Save
+                    | Command::Undo
+                    | Command::Redo
+            ))
+            || (matches!(cmd, Command::Apply | Command::Cancel)
+                && self
+                    .draft
+                    .as_ref()
+                    .is_some_and(|d| matches!(d.target, Target::Token(..))));
+        let side_focus = matches!(cmd, Command::View(panes::Action::Focus))
+            || (self.views.side_focused(win, cx)
+                && matches!(cmd, Command::View(panes::Action::Resize(_))));
+        if let Err(e) = self.run(cmd, win, cx) {
+            self.notice = e.to_string();
+        }
+        if self.panel.is_some() {
+            self.file_focus.focus(win, cx);
+        } else if let Some(menu) = &self.file_menu {
+            if menu.naming() {
+                self.file_name.update(cx, |input, cx| input.focus(win, cx));
+            } else {
+                self.file_focus.focus(win, cx);
+            }
+        } else if return_tree
+            && self.draft.is_none()
+            && self.tab().mode.dialect().is_some()
+            && self.tab().tree.layout != tree::Layout::Source
+        {
+            self.tree.focus.focus(win, cx);
+        } else if !side_focus
+            && !self.filter.read(cx).composing()
+            && !self.find.composing(cx)
+            && !self.macros.composing(cx)
+        {
+            self.input.update(cx, |input, cx| input.focus(win, cx));
+        }
+        cx.notify();
+    }
+}
+
+fn window_error(error: &anyhow::Error) {
+    let message = format!("nisaba を開始できませんでした。\n\n{error:#}");
+    eprintln!("{message}");
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+        let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+        // There is no GPUI window to own the dialog. Both NUL-terminated
+        // strings remain alive throughout the synchronous call.
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                text.as_ptr(),
+                windows_sys::w!("nisaba"),
+                MB_OK | MB_ICONERROR,
+            );
+        }
+    }
+}
+
+fn main() {
+    let paths = std::env::args_os()
+        .skip(1)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect::<Vec<_>>();
+    let inbox = external::Inbox::new();
+    // Command-line invocations normally forward without starting a GUI.
+    // A Finder launch needs the initial Apple event before forwarding.
+    #[cfg(not(target_os = "macos"))]
+    let Some(inbox) = inbox.claim(&paths) else {
+        return;
+    };
+    let app = gpui_platform::application();
+    inbox.register(&app);
+    app.run(move |cx: &mut App| {
+        let mut inbox = inbox;
+        let paths = inbox.initial(paths);
+        #[cfg(target_os = "macos")]
+        let Some(inbox) = inbox.claim(&paths) else {
+            cx.quit();
+            return;
+        };
+        placement::install(cx);
+        let mut settings = settings::Settings::default();
+        let error = settings.load(placement::directory()).err();
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions {
+                title: Some("nisaba  ·  プレビュー版".into()),
+                ..Default::default()
+            }),
+            ..placement::options(cx, settings.options.window)
+        };
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit()
+            }
+        })
+        .detach();
+        let bounds = options.window_bounds;
+        let initial = placement::Normal::initial(bounds);
+        let opening = cx.open_window(options, move |win, cx| {
+            placement::track(win, bounds, cx);
+            let entity = cx.new(|cx| {
+                let mut editor = Editor::new(settings, cx);
+                editor.reflect_settings(None, cx);
+                cx.observe_window_appearance(win, |_, _, cx| cx.notify())
+                    .detach();
+                editor.normal = initial;
+                editor.sync(cx);
+                cx.observe_window_activation(win, |s, win, cx| {
+                    if !win.is_window_active() {
+                        s.menu.dismiss(cx);
+                    }
+                    if win.is_window_active() && s.views.focused_window(None) {
+                        s.schedule(cx);
+                    }
+                })
+                .detach();
+                cx.observe_window_bounds(win, |s, win, cx| {
+                    placement::changed(cx);
+                    s.normal.update(win, cx);
+                    // Window placement is independent of document recovery.
+                    // Coalesce resize events and recheck reset/opt-out at write time.
+                    let timer = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(500));
+                    // Other windows render this entity too. Its most recent
+                    // rendering window is not necessarily the one that moved.
+                    let main = win
+                        .window_handle()
+                        .downcast::<Editor>()
+                        .expect("primary editor window");
+                    s.save_bounds = Some(cx.spawn(async move |_, cx| {
+                        timer.await;
+                        let _ = main.update(cx, |s, win, cx| {
+                            s.remember_window(win, cx);
+                        });
+                    }));
+                })
+                .detach();
+                if let Err(e) = editor.resume(cx) {
+                    editor.recovery.warning = format!("自動復元を利用できません ({e})");
+                }
+                editor.refresh_folders(cx);
+                let restore_focus = paths.is_empty();
+                if !paths.is_empty() {
+                    let recovery = std::mem::take(&mut editor.notice);
+                    editor.open_paths(paths, cx);
+                    if !recovery.is_empty() {
+                        editor.notice = format!("{recovery}　{}", editor.notice);
+                    }
+                }
+                inbox.listen(&mut editor, win, cx);
+                editor.listen_seere(win, cx);
+                if let Some(error) = error {
+                    editor.notice = format!("設定　{error}　{}", editor.notice);
+                }
+                editor.input.update(cx, |input, cx| input.focus(win, cx));
+                editor.restore_views(restore_focus, win, cx);
+                editor
+            });
+            let weak = entity.downgrade();
+            win.on_window_should_close(cx, move |win, cx| {
+                weak.update(cx, |s, cx| s.request_quit(win, cx))
+                    .unwrap_or(true)
+            });
+            entity
+        });
+        cx.spawn(async move |cx| match opening.await {
+            Ok(_) => cx.update(|cx| cx.activate(true)),
+            Err(error) => {
+                window_error(&error);
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tab, ViewState, difference};
+    use anyhow::Result;
+    #[test]
+    fn undoing_a_long_cell_does_not_select_the_next_field() -> Result<()> {
+        let mut tab = Tab::blank();
+        tab.file.document_mut().replace(0..0, "a\tb\tc")?;
+        tab.file.document_mut().replace(2..3, "verylongname")?;
+        tab.selection = ViewState::select(2, 14);
+        for redo in [false, true, false] {
+            tab.history(redo);
+            assert_eq!(tab.selection.anchor, tab.selection.head);
+            assert_eq!(tab.selection.head, if redo { 14 } else { 3 });
+        }
+        tab.file
+            .document_mut()
+            .replace(tab.selection.anchor..tab.selection.head, "x")?;
+        assert_eq!(tab.file.document().text(), "a\tbx\tc");
+        Ok(())
+    }
+    #[test]
+    fn diff_respects_multibyte_boundaries() {
+        for (a, b) in [
+            ("あい", "あう"),
+            ("🌾麦", "🌽麦"),
+            ("é", "ĩ"),
+            ("", "文"),
+            ("甲", ""),
+        ] {
+            let (range, value) = difference(a, b);
+            let mut s = a.to_owned();
+            s.replace_range(range, value);
+            assert_eq!(s, b);
+        }
+    }
+}

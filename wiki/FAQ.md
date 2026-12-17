@@ -1,0 +1,35 @@
+# Frequently asked questions
+
+## Can I switch the interface to English?
+
+This preview uses Japanese labels. For an English way to find commands, press **Ctrl+Shift+P** and type an ID such as `file.saveAs` or `view.markdown`. The [menu guide](Home.md#read-the-japanese-interface) lists the main labels and keyboard shortcuts.
+
+## Why is Save unavailable?
+
+Finish the active cell or JSON edit. **Ctrl+Enter** applies it and **Escape** cancels it. Check for a pending dialog in another window. For a [large file](Large-files.md), wait for loading to finish. If the original has changed outside nisaba, keep that version and save your edits to a new file. Check the encoding if a character cannot be represented. See [safe saving](Files-and-windows.md#save-a-copy-safely).
+
+## Why do some columns or records look wrong?
+
+Check the selected format. CSV uses commas and TSV uses tabs. A quoted field can contain a separator or span several lines. Check the source around the first unexpected row and review the [simple delimiter option](CSV-and-TSV.md#handle-missing-columns-and-irregular-rows). A shaded slash marks a field missing from a short row. Large files show complete records within the current block.
+
+## Why is my JSON tree or Markdown preview missing?
+
+Use **表示 → 文書形式** to select the right format, then **分割** to see the source beside the structured view. Files over 8 MiB open in [large-file mode](Large-files.md). There, Markdown and JSON use the source editor only.
+
+## Why did Ctrl+W close just one pane?
+
+**Ctrl+W** closes the focused secondary pane when the editor is split. In the primary pane it closes the active tab. To remove a split explicitly, press **Ctrl+Shift+U**. [Window commands](Files-and-windows.md#compare-and-edit-documents) work in both main and secondary windows.
+
+## Where did my unsaved note go?
+
+In the main window press **Ctrl+Shift+P**, enter `session.recovery` and check the document list. If a tab is marked **救出** (rescued), save it to a new file. The [recovery guide](Recovery.md) explains which changes can be restored and where to look for older records.
+
+## Does nisaba edit Excel workbooks?
+
+Open a text export such as CSV or TSV. A compatible [seere](Using-seere.md) development build can also send selected values as a new TSV. Save it under a new name. The workbook remains separate.
+
+## What should I include in a bug report?
+
+Include your nisaba version, Windows version, processor architecture, steps to reproduce and the expected result. Replace original content with a small synthetic example. Remove personal paths, document names, macro contents and any identifying details from screenshots. Keep local recovery records private.
+
+[Guide home](Home.md) · [Source](https://github.com/tokyo-rights-service/nisaba) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases)

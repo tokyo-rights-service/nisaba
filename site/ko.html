@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>nisaba — 메모, 표, 구조화된 파일을 위한 텍스트 편집기</title>
+  <meta name="description" content="nisaba는 무료 오픈 소스 텍스트 편집기입니다. 초안을 쓰고 CSV의 셀 하나를 수정하거나 Markdown 문서를 미리 볼 수 있습니다. 인터넷에 연결하지 않아도 내 컴퓨터에서 파일을 편집할 수 있습니다.">
+  <meta property="og:title" content="nisaba — 메모, 표, 구조화된 파일을 위한 텍스트 편집기">
+  <meta property="og:description" content="nisaba는 무료 오픈 소스 텍스트 편집기입니다. 초안을 쓰고 CSV의 셀 하나를 수정하거나 Markdown 문서를 미리 볼 수 있습니다. 인터넷에 연결하지 않아도 내 컴퓨터에서 파일을 편집할 수 있습니다.">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/ko">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/ko">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="download.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="#top" aria-label="nisaba 홈"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="guide-ko.html">사용법</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="언어">
+        <a lang="ja" hreflang="ja" href="index.html">日本語</a>
+        <a lang="en" hreflang="en" href="en.html">English</a>
+        <a lang="ko" hreflang="ko" href="ko.html" aria-current="page">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="zh-CN.html">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero inner">
+      <div>
+        <p class="formats">TXT <i aria-hidden="true">✦</i> CSV <i aria-hidden="true">✦</i> TSV <i aria-hidden="true">✦</i> Markdown <i aria-hidden="true">✦</i> JSON</p>
+        <h1>글을 쓰고,<br><span>표를 고치세요.</span></h1>
+        <p class="intro">nisaba는 무료 오픈 소스 텍스트 편집기입니다. 초안을 쓰고 CSV의 셀 하나를 수정하거나 Markdown 문서를 미리 볼 수 있습니다. 인터넷에 연결하지 않아도 내 컴퓨터에서 파일을 편집할 수 있습니다.</p>
+        <div class="actions">
+          <a href="#download" class="button">Windows용 다운로드 <span aria-hidden="true">↓</span></a>
+          <a href="guide-ko.html">사용법 보기 <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="meta">미리 보기 버전 · 일본어 UI · x64 / ARM64</p>
+      </div>
+      <div class="mascot" aria-hidden="true">
+        <img src="nisaba-empty.png" alt="" width="1254" height="1254" fetchpriority="high">
+        <i></i><i></i><i></i><i></i>
+      </div>
+    </section>
+    <section class="overview">
+      <div class="inner">
+        <div class="section-title">
+          <h2>파일에 맞게 보기 전환하기</h2>
+          <div class="picker" role="group" aria-label="파일 형식 선택"></div>
+        </div>
+        <section class="example" id="table" data-format="CSV / TSV">
+          <div class="copy">
+            <span class="kicker">CSV / TSV</span>
+            <h3>셀 하나만 수정하기</h3>
+            <p>CSV나 TSV를 표로 열고 수정할 셀을 두 번 클릭하세요. 원문과 표를 나란히 놓으면 구분 기호와 빈 필드도 확인할 수 있습니다.</p>
+            <a href="guide-ko.html#table">예제로 따라 하기 <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/standard-menu.png" title="화면 확대"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="호두빵 행을 선택한 빵집 생산 계획표"></a>
+        </section>
+        <section class="example" id="markdown" data-format="Markdown">
+          <div class="copy">
+            <span class="kicker">Markdown</span>
+            <h3>글을 쓰면서 미리 보기</h3>
+            <p>왼쪽에 Markdown 원문을, 오른쪽에 미리 보기를 표시합니다. 제목과 표의 배치를 확인하면서 작업 목록을 갱신하세요.</p>
+            <a href="guide-ko.html#markdown">예제로 따라 하기 <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/recipe.png" title="화면 확대"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="레시피의 Markdown 원문과 미리 보기"></a>
+        </section>
+        <section class="example" id="json" data-format="JSON">
+          <div class="copy">
+            <span class="kicker">JSON</span>
+            <h3>JSON 트리 살펴보기</h3>
+            <p>중첩된 객체와 배열을 펼쳐 키, 값, 유형을 확인할 수 있습니다. 값을 수정하거나 경로를 복사해 보세요.</p>
+            <a href="guide-ko.html#json">예제로 따라 하기 <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/bread.png" title="화면 확대"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="상품 데이터의 JSON 원문과 트리"></a>
+        </section>
+      </div>
+    </section>
+    <section id="download" class="inner">
+      <div class="download-grid">
+        <div>
+          <span class="kicker">v0.1.0-preview.1</span>
+          <h2>Windows 미리 보기 버전</h2>
+          <p>Windows에서 설정 → 시스템 → 정보의 시스템 종류를 확인하세요. x64 기반 프로세서는 x64, Arm 기반 프로세서는 ARM64를 선택하세요.</p>
+          <p>앱 화면은 일본어로 제공됩니다. Mac 버전과 정식 버전은 준비 중입니다.</p>
+        </div>
+        <div>
+          <dl>
+            <div id="x64">
+              <dt>Windows x64 <small hidden>✦ 이 PC에 추천</small></dt>
+              <dd>Intel 또는 AMD 프로세서</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-x64-setup.exe" aria-label="Windows용 다운로드 · x64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+            <div id="arm64">
+              <dt>Windows ARM64 <small hidden>✦ 이 PC에 추천</small></dt>
+              <dd>Snapdragon 등 Arm 프로세서</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-arm64-setup.exe" aria-label="Windows용 다운로드 · arm64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+          </dl>
+          <p class="files"><a href="https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.1">릴리스 정보 <span aria-hidden="true">↗</span></a> <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/SHA256SUMS">SHA-256 체크섬 <span aria-hidden="true">↓</span></a></p>
+        </div>
+      </div>
+      <aside>
+        <p>설치 파일에 디지털 서명이 없어 Windows가 경고를 표시하거나 설치를 차단할 수 있습니다. Windows 보호 기능은 켜 두세요.</p>
+        <p>중요하거나 민감한 정보가 없는 테스트용 파일의 사본으로 사용해 보세요. 업데이트는 수동으로 진행합니다. <a href="guide-ko.html#install">설치 및 업데이트 <span aria-hidden="true">→</span></a></p>
+      </aside>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">소스 코드는 MIT 라이선스로 제공됩니다.</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">캐릭터, 로고 등 브랜드 이미지에 대한 권리는 별도로 유보됩니다.</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">맨 위로 <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

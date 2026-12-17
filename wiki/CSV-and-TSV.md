@@ -1,0 +1,29 @@
+# Edit a CSV or TSV table
+
+Open a CSV or TSV file with **Ctrl+O**. To work with pasted text, use **Ctrl+Shift+P** and run `view.csv` or `view.tsv`. The [sample CSV](Home.md#try-a-cell-edit) includes a padded ID and a quoted comma.
+
+## Choose a view
+
+| Label | Use it to |
+| --- | --- |
+| 原文 | Edit the original text directly |
+| 分割 | Check a cell against its exact source, including quotes and separators |
+| 表 | Use the whole tab for the table |
+
+The switch at the right of the toolbar changes the view within this tab. The split icon on the tab strip opens a [second source pane](Files-and-windows.md#compare-and-edit-documents). Each view uses the same text and undo history.
+
+## Change a value
+
+Click a cell to select its source text, including quotes. Use the arrow keys to move, Home or End to reach the first or last column, and the arrows below the table to page through columns. Press Enter or F2 to edit. Use Ctrl+Enter to apply a cell edit or Escape to cancel. While editing, Enter inserts a line break. Open the cell editor before cutting or pasting. Press **Escape** from the grid to return to the source. In table-only mode this brings back split view.
+
+## Handle missing columns and irregular rows
+
+- A slash on a shaded background marks a missing field. Applying an edit adds the required delimiters. Blank fields already present in the file stay blank.
+- Under 編集 (Edit), 表の見出しを切替 uses the first row for column names and keeps it editable. 単純区切りを切替 treats quotes as literal characters and each physical line as a record. It rejects new values containing delimiters or line breaks. Both switches are per tab and leave the source unchanged.
+- Column searches follow the current quote setting. Turn off 単純区切り before using a compatible seere build or recording table steps. During macro recording a single click opens the cell editor.
+
+An unclosed quote can hide later rows from the table. Inspect the source around the reported line. Only switch to simple delimiters if quotes are part of the data. For example, a CSV field containing `"Bread, rye"` normally occupies one column. In simple mode, the comma starts a new column.
+
+The preview edits one cell at a time. For a record crossing a page boundary in a [large file](Large-files.md), use the source editor. To find values in a specific column, see [Search and macros](Search-and-macros.md).
+
+[Guide home](Home.md) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Source](https://github.com/tokyo-rights-service/nisaba)

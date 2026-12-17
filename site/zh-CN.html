@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>nisaba — 用于编辑笔记、表格和结构化文件的文本编辑器</title>
+  <meta name="description" content="nisaba 是一款免费开源的文本编辑器。撰写草稿、修改 CSV 中的一个单元格、预览 Markdown 页面，都可以直接在电脑上完成，即使离线也能使用。">
+  <meta property="og:title" content="nisaba — 用于编辑笔记、表格和结构化文件的文本编辑器">
+  <meta property="og:description" content="nisaba 是一款免费开源的文本编辑器。撰写草稿、修改 CSV 中的一个单元格、预览 Markdown 页面，都可以直接在电脑上完成，即使离线也能使用。">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/zh-CN">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/zh-CN">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="download.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="#top" aria-label="nisaba 首页"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="guide-zh-CN.html">使用指南</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="语言">
+        <a lang="ja" hreflang="ja" href="index.html">日本語</a>
+        <a lang="en" hreflang="en" href="en.html">English</a>
+        <a lang="ko" hreflang="ko" href="ko.html">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="zh-CN.html" aria-current="page">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero inner">
+      <div>
+        <p class="formats">TXT <i aria-hidden="true">✦</i> CSV <i aria-hidden="true">✦</i> TSV <i aria-hidden="true">✦</i> Markdown <i aria-hidden="true">✦</i> JSON</p>
+        <h1>写文章，<br><span>改表格。</span></h1>
+        <p class="intro">nisaba 是一款免费开源的文本编辑器。撰写草稿、修改 CSV 中的一个单元格、预览 Markdown 页面，都可以直接在电脑上完成，即使离线也能使用。</p>
+        <div class="actions">
+          <a href="#download" class="button">下载 Windows 版 <span aria-hidden="true">↓</span></a>
+          <a href="guide-zh-CN.html">查看使用指南 <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="meta">预览版 · 日语界面 · x64 / ARM64</p>
+      </div>
+      <div class="mascot" aria-hidden="true">
+        <img src="nisaba-empty.png" alt="" width="1254" height="1254" fetchpriority="high">
+        <i></i><i></i><i></i><i></i>
+      </div>
+    </section>
+    <section class="overview">
+      <div class="inner">
+        <div class="section-title">
+          <h2>为文件选择合适的视图</h2>
+          <div class="picker" role="group" aria-label="选择文件类型"></div>
+        </div>
+        <section class="example" id="table" data-format="CSV / TSV">
+          <div class="copy">
+            <span class="kicker">CSV / TSV</span>
+            <h3>只改一个单元格</h3>
+            <p>以表格形式打开 CSV 或 TSV 文件，双击单元格进行修改。并排查看原文和表格，核对分隔符与空字段。</p>
+            <a href="guide-zh-CN.html#table">跟着示例试一试 <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/standard-menu.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="选中核桃面包所在行的备货表"></a>
+        </section>
+        <section class="example" id="markdown" data-format="Markdown">
+          <div class="copy">
+            <span class="kicker">Markdown</span>
+            <h3>边写边预览</h3>
+            <p>左边是 Markdown 原文，右边是预览。查看标题和表格的排版，也可以直接勾选任务。</p>
+            <a href="guide-zh-CN.html#markdown">跟着示例试一试 <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/recipe.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="配方的 Markdown 原文和预览并排显示"></a>
+        </section>
+        <section class="example" id="json" data-format="JSON">
+          <div class="copy">
+            <span class="kicker">JSON</span>
+            <h3>浏览 JSON 树</h3>
+            <p>展开嵌套的对象和数组，查看键、值和类型，直接编辑某个值或复制它的路径。</p>
+            <a href="guide-zh-CN.html#json">跟着示例试一试 <span aria-hidden="true">→</span></a>
+          </div>
+          <a class="screen" href="screens/bread.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="商品数据的 JSON 原文和树状视图"></a>
+        </section>
+      </div>
+    </section>
+    <section id="download" class="inner">
+      <div class="download-grid">
+        <div>
+          <span class="kicker">v0.1.0-preview.1</span>
+          <h2>Windows 预览版</h2>
+          <p>在 Windows 的“设置”→“系统”→“系统信息”中查看“系统类型”。基于 x64 的处理器请选择 x64，基于 Arm 的处理器请选择 ARM64。</p>
+          <p>应用界面为日语。Mac 版和正式版正在准备中。</p>
+        </div>
+        <div>
+          <dl>
+            <div id="x64">
+              <dt>Windows x64 <small hidden>✦ 推荐此电脑使用</small></dt>
+              <dd>Intel 或 AMD 处理器</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-x64-setup.exe" aria-label="下载 Windows 版 · x64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+            <div id="arm64">
+              <dt>Windows ARM64 <small hidden>✦ 推荐此电脑使用</small></dt>
+              <dd>骁龙等 Arm 处理器</dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/nisaba-0.1.0-preview.1-windows-arm64-setup.exe" aria-label="下载 Windows 版 · arm64">EXE <span aria-hidden="true">↓</span></a></dd>
+            </div>
+          </dl>
+          <p class="files"><a href="https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.1">发行说明 <span aria-hidden="true">↗</span></a> <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.1/SHA256SUMS">SHA-256 校验和 <span aria-hidden="true">↓</span></a></p>
+        </div>
+      </div>
+      <aside>
+        <p>安装程序尚未签名，Windows 可能会显示警告或阻止安装。请保持 Windows 安全防护开启。</p>
+        <p>请使用可信、不含敏感信息的测试文件副本试用。 请手动更新。 <a href="guide-zh-CN.html#install">安装与更新 <span aria-hidden="true">→</span></a></p>
+      </aside>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">源代码采用 MIT 许可证</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">角色、标志等品牌素材的权利另行保留。</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">返回顶部 <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

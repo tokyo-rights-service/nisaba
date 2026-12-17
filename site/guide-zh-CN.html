@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>nisaba 使用指南</title>
+  <meta name="description" content="下载练习文件，将其拖入 nisaba，试着编辑一家面包店的备货表、配方和商品数据。应用界面和示例均使用日语。点击图片可放大查看。">
+  <meta property="og:title" content="nisaba 使用指南">
+  <meta property="og:description" content="下载练习文件，将其拖入 nisaba，试着编辑一家面包店的备货表、配方和商品数据。应用界面和示例均使用日语。点击图片可放大查看。">
+  <meta property="og:image" content="https://nisaba.rights.tokyo/nisaba-empty.png">
+  <meta property="og:url" content="https://nisaba.rights.tokyo/guide-zh-CN">
+  <link rel="canonical" href="https://nisaba.rights.tokyo/guide-zh-CN">
+  <link rel="alternate" hreflang="ja" href="https://nisaba.rights.tokyo/guide">
+  <link rel="alternate" hreflang="en" href="https://nisaba.rights.tokyo/guide-en">
+  <link rel="alternate" hreflang="ko" href="https://nisaba.rights.tokyo/guide-ko">
+  <link rel="alternate" hreflang="zh-CN" href="https://nisaba.rights.tokyo/guide-zh-CN">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <header class="inner">
+    <a class="logo" href="zh-CN.html" aria-label="nisaba 首页"><img src="wheat.svg" alt="" width="48" height="48"></a>
+    <div class="links">
+      <a href="zh-CN.html">nisaba 首页</a>
+      <a href="https://github.com/tokyo-rights-service/nisaba">GitHub <span aria-hidden="true">↗</span></a>
+      <nav aria-label="语言">
+        <a lang="ja" hreflang="ja" href="guide.html">日本語</a>
+        <a lang="en" hreflang="en" href="guide-en.html">English</a>
+        <a lang="ko" hreflang="ko" href="guide-ko.html">한국어</a>
+        <a lang="zh-CN" hreflang="zh-CN" href="guide-zh-CN.html" aria-current="page">简体中文</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="inner guide-head">
+      <a href="zh-CN.html">← nisaba 首页</a>
+      <h1>nisaba 使用指南</h1>
+      <p>下载练习文件，将其拖入 nisaba，试着编辑一家面包店的备货表、配方和商品数据。应用界面和示例均使用日语。点击图片可放大查看。</p>
+      <div class="files">
+        <strong>练习文件</strong>
+        <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
+        <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
+        <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <section class="inner walk" id="table">
+      <div>
+        <span class="kicker">01　CSV / TSV</span>
+        <h2>将备货量从 24 改为 28</h2>
+        <a href="examples/bakery.tsv" download>bakery.tsv <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>打开 bakery.tsv，在右上角选择“<b lang="ja">表</b>”（表格）。</li>
+          <li>在核桃面包（<span lang="ja">くるみの丸パン</span>）这一行双击 <code>24</code>，改为 <code>28</code>。</li>
+          <li>按 <kbd>Ctrl+Enter</kbd> 应用更改。选择“<b lang="ja">分割</b>”（分栏），检查原文中 28 前后的制表符是否仍在。</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/standard-menu.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/standard-menu.png" alt="选中核桃面包所在行的备货表"></a>
+    </section>
+    <section class="inner walk" id="markdown">
+      <div>
+        <span class="kicker">02　Markdown</span>
+        <h2>更新配方中的任务清单</h2>
+        <a href="examples/recipe.md" download>recipe.md <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>打开 recipe.md，选择“<b lang="ja">分割</b>”（分栏）。</li>
+          <li>在预览中勾选第二项“<span lang="ja">生地をこねる</span>”（揉面）。</li>
+          <li>原文中的 <code>[ ]</code> 会变成 <code>[x]</code>。选择“<b lang="ja">プレビュー</b>”（预览）即可阅读完整配方。</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/recipe.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/recipe.png" alt="配方的 Markdown 原文和预览并排显示"></a>
+    </section>
+    <section class="inner walk" id="json">
+      <div>
+        <span class="kicker">03　JSON</span>
+        <h2>修改商品单价</h2>
+        <a href="examples/bread.json" download>bread.json <span aria-hidden="true">↓</span></a>
+        <ol>
+          <li>打开 bread.json，选择“<b lang="ja">分割</b>”（分栏）。</li>
+          <li>在树中双击“<span lang="ja">単価</span>”（单价），保持数字类型，将 <code>220</code> 改为 <code>240</code>。</li>
+          <li>按 <kbd>Ctrl+Enter</kbd> 应用更改并核对原文。展开“<span lang="ja">材料</span>”（原料）还可以查看数组的内容。</li>
+        </ol>
+      </div>
+      <a class="screen" href="screens/bread.png" title="放大图片"><img loading="lazy" width="1160" height="780" src="screens/bread.png" alt="商品数据的 JSON 原文和树状视图"></a>
+    </section>
+    <section class="inner tips">
+      <h2>保存与恢复</h2>
+      <p>按 Ctrl+Z 可以撤销示例中的更改。按 Ctrl+S 会覆盖打开的文件。如需另存为新文件，请按 Ctrl+Shift+S。</p>
+      <p>会话恢复功能仍在试验中。默认情况下，尚未保存的内容也会作为恢复数据记录在本机。请单独备份重要文件。</p>
+      <p>如需以只读方式查看表格或对比分组汇总结果，可以试试姊妹应用 <a href="https://seere.rights.tokyo/zh-CN">seere</a>。</p>
+    </section>
+    <section class="inner tips" id="install">
+      <h2>安装与更新</h2>
+      <p>在 Windows 的“设置”→“系统”→“系统信息”中查看“系统类型”。基于 x64 的处理器请选择 x64，基于 Arm 的处理器请选择 ARM64。</p>
+      <p>安装程序尚未签名，Windows 可能会显示警告或阻止安装。请保持 Windows 安全防护开启。 请使用可信、不含敏感信息的测试文件副本试用。</p>
+      <p>运行适合您处理器的安装程序，然后从“开始”菜单启动 nisaba。预览版需要手动更新。请先保存文件并退出应用，再到 GitHub Releases 查看发行说明，安装新版本。</p>
+      <div class="actions">
+        <a href="zh-CN.html#download" class="button">下载 Windows 版 <span aria-hidden="true">↓</span></a>
+        <a href="https://github.com/tokyo-rights-service/nisaba/releases">GitHub Releases <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="inner">
+    <small><a href="https://github.com/tokyo-rights-service/nisaba/blob/main/LICENSE">源代码采用 MIT 许可证</a> · <a href="https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md">角色、标志等品牌素材的权利另行保留。</a></small>
+    <div class="files"><a href="https://github.com/tokyo-rights-service/nisaba">GitHub</a> <a href="https://github.com/tokyo-rights-service/nisaba/wiki">Wiki</a> <a href="#top">返回顶部 <span aria-hidden="true">↑</span></a></div>
+  </footer>
+</body>
+</html>

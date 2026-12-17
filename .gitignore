@@ -1,0 +1,9 @@
+/target/
+/.local-tools/
+/builds/
+/docs/
+/AGENTS.md
+/.wrangler/
+/.dev.vars
+/.env
+/.env.*
