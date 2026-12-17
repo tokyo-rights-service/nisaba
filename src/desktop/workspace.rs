@@ -22,7 +22,6 @@ pub enum Action {
     Favorite(PathBuf),
     Reveal,
     Refresh,
-    Resize(i16),
     Clear,
     CopyPath,
     Pin,
@@ -380,7 +379,6 @@ impl Editor {
             Reorder(from, to) => reorder(&mut self.tabs, &mut self.active, from, to)?,
             Toolbar => self.workspace.hide_toolbar = !self.workspace.hide_toolbar,
             Sidebar => self.workspace.sidebar = !self.workspace.sidebar,
-            Resize(by) => self.workspace.resize(by),
             Toggle(path) => self.workspace.tree.toggle(&path),
             Favorite(path) => self.workspace.tree.favorite(&path),
             Remove(path) => {

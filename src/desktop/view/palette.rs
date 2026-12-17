@@ -94,7 +94,7 @@ impl Editor {
                     );
                 } else {
                     card = card.child(
-                        uniform_list(
+                        aux_list::rows(
                             "commands",
                             n,
                             cx.processor(move |s, range: Range<usize>, _, cx| {
@@ -121,9 +121,8 @@ impl Editor {
                                                 })
                                                 .child(
                                                     div()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .truncate()
+                                                        .flex_grow_1()
+                                                        .flex_shrink_0()
                                                         .child(item.name.clone()),
                                                 )
                                                 .when_some(reason, |d, r| d.child(hint(r)))
@@ -138,8 +137,7 @@ impl Editor {
                                                         .px_2()
                                                         .text_xs()
                                                         .bg(rgb(OAT))
-                                                        .max_w(px(255.))
-                                                        .truncate()
+                                                        .flex_shrink_0()
                                                         .child(keys(&k.map, &item.id)),
                                                 )
                                                 .on_click(cx.listener(move |s, _, w, cx| {
@@ -154,19 +152,20 @@ impl Editor {
                                     .collect::<Vec<_>>()
                             }),
                         )
-                        .track_scroll(&k.scroll)
-                        .w_full()
-                        .h(height),
+                        .h(height)
+                        .track_scroll(&k.scroll),
                     );
                 }
                 if settings {
                     card = card.child(
                         row()
+                            .flex_wrap()
                             .bg(rgb(OAT))
                             .p_1()
                             .rounded_md()
-                            .child(div().flex_1().min_w_0().truncate().child(
-                                k.selected_item().map_or_else(String::new, |item| {
+                            .child(div().flex_auto().child(k.selected_item().map_or_else(
+                                String::new,
+                                |item| {
                                     format!(
                                         "既定　{}",
                                         if item.defaults.is_empty() {
@@ -175,8 +174,8 @@ impl Editor {
                                             commands::label(&item.defaults)
                                         }
                                     )
-                                }),
-                            ))
+                                },
+                            )))
                             .child(tool("解除", K::Unbind, false))
                             .child(tool("既定に戻す", K::Reset, false))
                             .child(tool("変更", K::Accept, true)),
@@ -195,14 +194,16 @@ impl Editor {
             }
             Page::Capture => {
                 if let Some(item) = k.selected_item() {
-                    card = card.child(
+                    card = card.child(scrollbar::strip(
+                        "key-capture",
                         row()
-                            .p_3()
+                            .px_3()
                             .bg(rgb(OAT))
                             .rounded_md()
-                            .child(div().flex_1().truncate().child(item.name.clone()))
+                            .child(div().flex_grow_1().flex_shrink_0().child(item.name.clone()))
                             .child(keys(&k.map, &item.id)),
-                    );
+                        48.,
+                    ));
                 }
                 card = card.child(hint(if cfg!(target_os = "macos") {
                     "Command と英字・数字・方向キーなどの組み合わせ、またはファンクションキー"
@@ -248,11 +249,15 @@ impl Editor {
             Page::Confirm => {
                 let p = k.pending.as_ref().unwrap();
                 card = card
-                    .child(div().truncate().child(p.detail.clone()))
+                    .child(scrollbar::strip(
+                        "key-detail",
+                        div().child(p.detail.clone()),
+                        30.,
+                    ))
                     .child(hint(format!("変更予定　{} 件", p.changes.len())));
                 if !p.changes.is_empty() {
                     card = card.child(
-                        uniform_list(
+                        aux_list::rows(
                             "binding-changes",
                             p.changes.len(),
                             cx.processor(|s, range: Range<usize>, _, _| {
@@ -269,22 +274,16 @@ impl Editor {
                                                 .bg(rgb(OAT))
                                                 .child(
                                                     div()
-                                                        .min_w_0()
-                                                        .flex_1()
-                                                        .truncate()
+                                                        .flex_grow_1()
+                                                        .flex_shrink_0()
                                                         .child(item.name.clone()),
                                                 )
-                                                .child(
-                                                    hint(keys(&k.map, &item.id))
-                                                        .truncate()
-                                                        .max_w(px(170.)),
-                                                )
+                                                .child(hint(keys(&k.map, &item.id)).flex_shrink_0())
                                                 .child("→")
                                                 .child(
                                                     div()
                                                         .text_color(rgb(OLIVE))
-                                                        .max_w(px(170.))
-                                                        .truncate()
+                                                        .flex_shrink_0()
                                                         .child(keys(&p.map, &item.id)),
                                                 ),
                                         )
@@ -292,7 +291,6 @@ impl Editor {
                                     .collect::<Vec<_>>()
                             }),
                         )
-                        .w_full()
                         .h(px(36. * p.changes.len().min(6) as f32)),
                     );
                 }

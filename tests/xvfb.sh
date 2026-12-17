@@ -420,6 +420,18 @@ def request_close(target=None):
     raise AssertionError('Missing app window')
 
 
+def slide(x, y, end):
+    xt.XTestFakeMotionEvent(display, -1, x, y, 0)
+    flush()
+    xt.XTestFakeButtonEvent(display, 1, 1, 0)
+    for fraction in (.2, .5, .8, 1):
+        flush()
+        xt.XTestFakeMotionEvent(display, -1, round(x + (end - x)*fraction), y, 0)
+    flush()
+    xt.XTestFakeButtonEvent(display, 1, 0, 0)
+    flush()
+
+
 def panes_check(formats_only=False, tools_only=False, actions_only=False, recovery_only=False):
     def window_id(label):
         children = c.POINTER(c.c_ulong)()
@@ -493,18 +505,174 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         type_word(word)
         special(enter)
 
-    if os.environ.get('NISABA_TEST_RESIZE_ONLY'):
-        def slide(x, y, end):
-            xt.XTestFakeMotionEvent(display, -1, x, y, 0)
-            flush()
-            xt.XTestFakeButtonEvent(display, 1, 1, 0)
-            for fraction in (.2, .5, .8, 1):
-                flush()
-                xt.XTestFakeMotionEvent(display, -1, round(x + (end - x)*fraction), y, 0)
-            flush()
-            xt.XTestFakeButtonEvent(display, 1, 0, 0)
-            flush()
+    if os.environ.get('NISABA_TEST_DETECT_ONLY'):
+        # Enter the second field directly without choosing a format first.
+        for name, source in [
+            ('明細.txt', '\ufeffid\tname\tqty\r\n001\told\t3\r\n002\tx,y\t4'),
+            ('orders.TXT', '\ufeffid,name,qty\r\n001,"old",3\r\n002,"x,y",4'),
+        ]:
+            with document(name, source) as check:
+                click(810, 247)
+                special(enter)
+                key('a', True)
+                key('z')
+                special(enter, (ctrl,))
+                key('s', True)
+                check(source.replace('old', 'z'))
+                undo_save()
+                check(source)
 
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root/'notes'
+            folder.mkdir()
+            a, b = folder/'a.txt', folder/'b.txt'
+            prose = b'Hello, world.\nSee you soon, everyone.\n'
+            a.write_bytes(prose)
+            b.write_bytes(b'id,price\r\n123,400\r\n456,300')
+            journal = root/'recovery'/'session.v1'
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            with start(folder, a) as app:
+                combo('n')
+                focus('別窓')
+                click(136, 306)  # open a new document from the detached tree
+                assert window_id('b.txt')
+                key('b', True)
+                click(830, 279)
+                special(enter)
+                key('a', True)
+                key('7')
+                special(enter, (ctrl,))
+                key('s', True)
+                quit_main(app)
+            assert a.read_bytes() == prose
+            assert b.read_bytes() == b'id,price\r\n123,7\r\n456,300'
+            assert [r[1]['view']['mode'] for r in records()[2:]] == ['Text', 'Csv']
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            bare, large = root/'data', root/'paged.txt'
+            # Detection uses decoded text, including for a two-row UTF-16 file.
+            csv = '\ufeffid,name\n001,麦'.encode('utf-16-le')
+            bare.write_bytes(csv)
+            source = b'id\tname\tvalue\r\n' + b'001\tfirst\t12345\r\n' * 510_000
+            large.write_bytes(source)  # over 8 MiB, loaded in chunks
+            journal = root/'recovery'/'session.v1'
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            with start(bare, large) as app:
+                for _ in range(150):
+                    if journal.exists():
+                        saved = records()[-1][1]
+                        stream = saved['document']['body']['Stream']
+                        if stream['consumed'] == stream['total']:
+                            break
+                    time.sleep(.2)
+                else:
+                    raise AssertionError('stream did not finish')
+                assert saved['view']['mode'] == 'Tsv', saved['view']
+                command('view.text')
+                quit_main(app)
+
+            def verify_modes():
+                assert [r[1]['view']['mode'] for r in records()[2:]] == ['Csv', 'Text']
+                assert bare.read_bytes() == csv
+                assert large.read_bytes() == source
+
+            verify_modes()
+            with start() as app:
+                quit_main(app)
+            verify_modes()
+        print('Text file detection, detached editing, streaming and manual override OK', flush=True)
+        return
+
+    if os.environ.get('NISABA_TEST_SCROLL_ONLY'):
+        # Read pixels on the private Xvfb display. A change to ViewState alone
+        # would not detect a missing or off-screen thumb.
+        x11.XGetImage.restype = c.c_void_p
+        def thumb_at(x, y, expected=True):
+            image = c.c_void_p(x11.XGetImage(display, x11.XDefaultRootWindow(display),
+                                            x, y, 1, 1, c.c_ulong(-1), 2))
+            assert image.value
+            try:
+                color = x11.XGetPixel(image, 0, 0) & 0xffffff
+                assert (color == 0x586531) == expected, (x, y, hex(color), expected)
+            finally:
+                x11.XDestroyImage(image)
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            path = root/('abcdef0123456789'*10+'.txt')
+            source = 'abcdefghijklmnopqrstuvwxyz'*16+'\nend'
+            path.write_text(source)
+            with start(path) as app:
+                thumb_at(175, 709)
+                thumb_at(1110, 709, False)
+                slide(180, 709, 1123)
+                thumb_at(1110, 709)
+                thumb_at(175, 709, False)
+                slide(260, 157, 1018)  # tab strip
+                thumb_at(1010, 157)
+                click(1110, 742)  # status line
+                thumb_at(1100, 742)
+                thumb_at(1110, 709)
+                click(151, 709)
+                thumb_at(175, 709)
+                key('a', True)
+                key('x')
+                thumb_at(175, 709, False)
+                key('z', True)
+                click(151, 709)
+                thumb_at(175, 709)
+                combo('n')
+                focus('別窓')
+                click(995, 694)
+                thumb_at(989, 694)
+                click(188, 694)
+                thumb_at(200, 694)
+                quit_main(app)
+            assert path.read_text() == source
+            folder = root/'folder'
+            folder.mkdir()
+            path.rename(folder/path.name)
+            with start(folder) as app:
+                thumb_at(40, 678)
+                slide(44, 678, 253)
+                thumb_at(250, 678)
+                click(35, 678)
+                thumb_at(40, 678)
+                quit_main(app)
+        for name, source, y in [
+            ('sample.json', '{"title":"' + 'abcdef'*105 + '"}', 676),
+            ('sample.md', '~~~\n' + 'abcdef'*105 + '\n~~~', 709),
+        ]:
+            with TemporaryDirectory() as directory:
+                path = Path(directory)/name
+                path.write_text(source)
+                env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                           NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+                with start(path) as app:
+                    thumb_at(600, y)
+                    click(1115, y)
+                    thumb_at(1110, y)
+                    thumb_at(160, 709)  # source stayed at the left
+                    click(586, y)
+                    thumb_at(600, y)
+                    combo('n')
+                    focus('別窓')
+                    thumb_at(570, y-15)
+                    slide(575, y-15, 1003)
+                    thumb_at(990, y-15)
+                    thumb_at(190, 694)
+                    quit_main(app)
+                assert path.read_text() == source
+        print('Editor, tabs, status, folder, Markdown and JSON scrollbars in both windows OK', flush=True)
+        return
+
+    if os.environ.get('NISABA_TEST_RESIZE_ONLY'):
         for name, source in [('data.csv', 'a,b,c'), ('list.md', '# heading'), ('obj.json', '{"n":2}')]:
             with TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -1503,6 +1671,7 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
                    NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
         with start(path) as app:
+            command('view.text')  # explicitly keep the main window in text mode
             combo('n')
             focus('別窓')
             command("view.csv")  # CSV in this window only
@@ -1840,7 +2009,7 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         print('Streamed split, shared history, window, restoration and byte comparison OK', path.stat().st_size, flush=True)
 
 
-if os.environ.get('NISABA_TEST_RESIZE_ONLY'):
+if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['RESIZE', 'SCROLL', 'DETECT']):
     panes_check()
     sys.exit(0)
 
@@ -2049,11 +2218,11 @@ def workspace_check():
             key('s', True)
             assert (second / '12月' / 'note.txt').read_bytes() == b'qsecond'
             # Drag the second note over the empty note, preserving its identity.
-            xt.XTestFakeMotionEvent(display, -1, 655, 141, 0)
+            xt.XTestFakeMotionEvent(display, -1, 740, 141, 0)
             flush()
             xt.XTestFakeButtonEvent(display, 1, 1, 0)
             flush()
-            for x in (640, 620, 600, 580, 565):
+            for x in (710, 675, 630, 600, 565):
                 xt.XTestFakeMotionEvent(display, -1, x, 141, 0)
                 flush()
             xt.XTestFakeButtonEvent(display, 1, 0, 0)
@@ -2067,7 +2236,7 @@ def workspace_check():
             key('t', True)
             xt.XTestFakeKeyEvent(display, shift, 0, 0)
             flush()
-            click(238, 696)  # width
+            slide(259, 340, 286)  # drag the folder divider to 256px
             special(ord("b"), (0xffe3,0xffe1))  # hide toolbar
             request_close()
             assert app.wait(timeout=4) == 0
@@ -2149,7 +2318,7 @@ def selection_check():
         saved_and_reversible('abcdef\nx\nja\tb')
 
     with document('狭い矩形.txt', '\ufeffabc\nx\nabc') as check:
-        drag(159, 203, 161, 249)
+        drag(157, 203, 159, 249)
         special(0xffff)
         key('s', True)
         check('\ufeffac\nx\nac')

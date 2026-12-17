@@ -46,12 +46,26 @@ impl Guides {
             } else {
                 24.
             };
-            bounds.origin.x += px(gutter);
+            // Keep the source and its horizontal track reachable when two
+            // independent split views leave less room than the usual margin.
+            let gutter = px(gutter).min((bounds.size.width - px(40.)).max(px(0.)));
+            bounds.origin.x += gutter;
             bounds.origin.y += px(top);
-            bounds.size.width = (bounds.size.width - px(gutter)).max(px(1.));
+            bounds.size.width = (bounds.size.width - gutter).max(px(1.));
             bounds.size.height = (bounds.size.height - px(top)).max(px(1.));
         }
         bounds
+    }
+
+    pub(super) fn end_mark(&self, rest: &str, w: &Window) -> Pixels {
+        if self.metrics.is_some()
+            && let Some(mark) = self.settings.display.symbol(rest, true, self.eof)
+        {
+            return caption(mark, Point::default(), px(11.), 0x929b76, w)
+                .shaped
+                .width;
+        }
+        px(0.)
     }
 }
 
@@ -298,7 +312,7 @@ impl Input {
                 w.paint_quad(fill(line, color));
             }
         }
-        let width = body.left() - bounds.left() - px(6.);
+        let width = (body.left() - bounds.left() - px(6.)).max(px(0.));
         let margin = Bounds::new(
             point(bounds.left(), body.top()),
             size(width, body.size.height),
@@ -316,8 +330,9 @@ impl Input {
         let Some(m) = &g.metrics else { return };
         let active = m.line(self.draft.head);
         let text = self.text();
-        let split = margin.left() + px(51.);
-        if display.margin != Margin::Off {
+        let split = margin.left() + px(51.).min((width - px(5.)).max(px(0.)));
+        let show_count = width >= px(100.);
+        if width > px(0.) {
             w.with_content_mask(Some(ContentMask { bounds: margin }), |w| {
                 for line in &self.visible {
                     let row = m.line(line.range.start);
@@ -331,7 +346,7 @@ impl Input {
                         continue;
                     }
                     label(&g.number(row), split, w).draw(w, cx);
-                    if display.margin == Margin::Number {
+                    if !show_count || display.margin == Margin::Number {
                         continue;
                     }
                     let value = if (row == 0 && g.partial) || (row + 1 == m.len() && !g.eof) {
@@ -350,11 +365,7 @@ impl Input {
         }
         if display.ruler != Ruler::Off {
             caption(
-                if display.margin == Margin::Off {
-                    ""
-                } else {
-                    "行"
-                },
+                if width == px(0.) { "" } else { "行" },
                 point(split, top.top()),
                 top.size.height,
                 0x59672d,
@@ -362,8 +373,8 @@ impl Input {
             )
             .draw(w, cx);
             let unit = match display.margin {
-                Margin::Chars => "文字",
-                Margin::Bytes => "B",
+                Margin::Chars if show_count => "文字",
+                Margin::Bytes if show_count => "B",
                 _ => "",
             };
             caption(

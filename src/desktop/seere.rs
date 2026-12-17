@@ -431,7 +431,11 @@ impl Editor {
                 "先に転送する範囲を選択してください"
             );
         }
-        if !dirty && !selection && matches!(inferred, Mode::Csv | Mode::Tsv) {
+        if !dirty
+            && !selection
+            && matches!(inferred, Mode::Csv | Mode::Tsv)
+            && actual.file.path().is_some_and(supported)
+        {
             self.start_original(layout, cx)?;
         } else {
             self.panel = Some(Panel::Seere(Plan {

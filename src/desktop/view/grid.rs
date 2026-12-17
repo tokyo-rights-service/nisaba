@@ -558,7 +558,7 @@ impl Editor {
             .text_color(rgb(OLIVE))
             .when(simple, |d| d.child("単純区切り"))
             .when(custom_header, |d| {
-                d.child(div().truncate().child(if header == 0 {
+                d.child(div().flex_shrink_0().child(if header == 0 {
                     "見出しなし".into()
                 } else {
                     format!("{header} 行目が見出し")
@@ -568,7 +568,7 @@ impl Editor {
             tools = tools.child(div().flex_1().min_w_0());
             for next in [false, true] {
                 if next {
-                    tools = tools.child(div().truncate().child(format!(
+                    tools = tools.child(div().flex_shrink_0().child(format!(
                         "{}–{} / {}",
                         columns.start + 1,
                         columns.end,
@@ -644,7 +644,9 @@ impl Editor {
         .flex_1()
         .min_h_0();
         pane.child(list)
-            .when(show_tools, |d| d.child(tools))
+            .when(show_tools, |d| {
+                d.child(scrollbar::strip("grid-tools", tools, 30.))
+            })
             .when(pending, |d| {
                 d.child(
                     div()

@@ -1,6 +1,9 @@
 //! Read-only CSV/TSV views over one UTF-8 revision. Apply edits to that
 //! revision through the editor, never by serializing the table.
 
+mod detect;
+pub use detect::detect_delimiter;
+
 use anyhow::{Result, ensure};
 use std::{borrow::Cow, ops::Range};
 

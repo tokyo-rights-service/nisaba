@@ -20,7 +20,7 @@ pub fn outside_editor(hidden: bool) -> f32 {
     MENU_HEIGHT + TAB_HEIGHT + 32. + if hidden { 0. } else { TOOL_HEIGHT }
 }
 
-pub fn stream<T: Host>(tab: &Tab, cx: &Context<T>) -> Stateful<Div> {
+pub fn stream<T: Host>(tab: &Tab, cx: &Context<T>) -> Div {
     let action = |title: &'static str, command: Command, primary: bool| {
         div()
             .id(title)
@@ -45,24 +45,26 @@ pub fn stream<T: Host>(tab: &Tab, cx: &Context<T>) -> Stateful<Div> {
         };
         nav = nav.child(action(title, Command::ToggleRead, true));
     }
-    nav.child(
-        div()
-            .flex_1()
-            .truncate()
-            .text_color(rgb(if tab.loading.failure.is_some() {
-                BROWN
-            } else {
-                OLIVE
-            }))
-            .child(tab.status()),
+    scrollbar::strip(
+        "stream",
+        nav.child(
+            div()
+                .flex_grow_1()
+                .flex_shrink_0()
+                .text_color(rgb(if tab.loading.failure.is_some() {
+                    BROWN
+                } else {
+                    OLIVE
+                }))
+                .child(tab.status()),
+        )
+        .children(
+            pages::MOVES
+                .into_iter()
+                .map(|(title, m)| action(title, Command::Navigate(m), false)),
+        ),
+        STREAM_HEIGHT,
     )
-    .children(
-        pages::MOVES
-            .into_iter()
-            .map(|(title, m)| action(title, Command::Navigate(m), false)),
-    )
-    .id("stream")
-    .overflow_x_scroll()
 }
 
 struct Tip(String);
@@ -625,8 +627,10 @@ impl Bars<'_> {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .child(line)
-            .when(!self.workspace.hide_toolbar, |d| d.child(self.toolbar(cx)))
+            .child(scrollbar::strip("menu-heads", line, MENU_HEIGHT))
+            .when(!self.workspace.hide_toolbar, |d| {
+                d.child(scrollbar::strip("toolbar", self.toolbar(cx), TOOL_HEIGHT))
+            })
     }
     fn toolbar<T: Host>(&self, cx: &Context<T>) -> Div {
         let e = self.editor;
@@ -848,14 +852,7 @@ impl Bars<'_> {
         scroll: &ScrollHandle,
         cx: &Context<T>,
     ) -> Div {
-        let mut strip = div()
-            .id("tabs")
-            .flex()
-            .flex_1()
-            .items_center()
-            .min_w_0()
-            .track_scroll(scroll)
-            .overflow_x_scroll();
+        let mut strip = div().flex().items_center();
         let owner = cx.entity_id();
         for TabLabel {
             index: i,
@@ -888,7 +885,7 @@ impl Bars<'_> {
                 .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
                 .child(icon(glyph, 15., color))
                 .when(pinned, |d| d.child(icon("pin", 13., BROWN)))
-                .child(div().truncate().min_w_0().child(title.clone()))
+                .child(div().whitespace_nowrap().child(title.clone()))
                 .when(dirty, |d| {
                     d.child(
                         div()
@@ -921,7 +918,6 @@ impl Bars<'_> {
                     .h(px(37.))
                     .mt(px(4.))
                     .flex_shrink_0()
-                    .max_w(px(224.))
                     .rounded_t_md()
                     .border_t_2()
                     .border_color(rgb(0xf0ede4))
@@ -950,7 +946,15 @@ impl Bars<'_> {
         row(TAB_HEIGHT, 0xf0ede4)
             .px_1()
             .child(self.tool(cx, "view.sidebar", "panel-left", INK))
-            .child(strip.child(self.tool(cx, "file.new", "plus", INK)))
+            .child(
+                scrollbar::tracked(
+                    "tabs",
+                    strip.child(self.tool(cx, "file.new", "plus", INK)),
+                    scroll,
+                )
+                .flex_1()
+                .h_full(),
+            )
             .child(self.tool(
                 cx,
                 "view.splitRight",
@@ -1092,8 +1096,23 @@ impl Bars<'_> {
                         },
                         |d, g| d.child(icon(g, 15., if item.checked { OLIVE } else { MUTED })),
                     ))
-                    .child(div().flex_1().truncate().child(item.title))
-                    .child(div().text_xs().text_color(rgb(MUTED)).child(right)),
+                    .child(
+                        scrollbar::horizontal(
+                            ("menu-label", i),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .min_w_full()
+                                .h_full()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .child(div().flex_grow_1().flex_shrink_0().child(item.title))
+                                .child(div().text_xs().text_color(rgb(MUTED)).child(right)),
+                        )
+                        .flex_1()
+                        .h_full(),
+                    ),
             );
         }
         root.relative()

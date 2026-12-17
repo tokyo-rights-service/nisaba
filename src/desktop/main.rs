@@ -3,6 +3,7 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 mod automation;
 mod bridge;
+mod scrollbar;
 mod seere;
 
 fn bridge_hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
@@ -106,6 +107,35 @@ impl Mode {
             _ => Self::Text,
         }
     }
+    // Only newly opened files use the sample. Restored views, manual choices
+    // and seere transfers already have an explicit mode.
+    fn for_open(path: &Path, file: &FileSession) -> Self {
+        let mode = Self::for_path(path);
+        if file.is_streamed() && mode.structured() {
+            return Self::Text;
+        }
+        if path
+            .extension()
+            .is_some_and(|ext| !ext.eq_ignore_ascii_case("txt"))
+        {
+            return mode;
+        }
+        let doc = file.document();
+        let buffer = doc.buffer();
+        let mut end = buffer.len().min(64 * 1024);
+        while !buffer.is_char_boundary(end) {
+            end -= 1;
+        }
+        let Ok(sample) = buffer.slice(0..end) else {
+            return mode;
+        };
+        match delimited::detect_delimiter(&sample.text(), doc.complete() && end == buffer.len()) {
+            Some(',') => Self::Csv,
+            Some('\t') => Self::Tsv,
+            _ => mode,
+        }
+    }
+
     fn delimiter(self) -> char {
         if self == Self::Csv { ',' } else { '\t' }
     }
@@ -576,10 +606,7 @@ impl Editor {
             file.path() == Some(path.as_path()),
             "ファイルの場所が変わりました"
         );
-        let mut mode = Mode::for_path(&path);
-        if file.is_streamed() && mode.structured() {
-            mode = Mode::Text
-        }
+        let mode = Mode::for_open(&path, &file);
         self.tabs.push(Tab::opened(file, mode));
         let index = self.tabs.len() - 1;
         self.tabs[index].views.hidden = background;
@@ -1493,8 +1520,56 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tab, ViewState, difference};
+    use super::{Charset, Codec, FileSession, Mode, Tab, ViewState, difference};
     use anyhow::Result;
+    use std::fs;
+
+    #[test]
+    fn infer_only_text_and_extensionless_files_after_decoding() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let text = "商品,単価\r\n麦,120\r\n";
+        for (name, charset, bom, expected) in [
+            ("価格.TxT", Charset::Utf16Le, true, Mode::Csv),
+            ("価格.txt", Charset::Cp932, false, Mode::Csv),
+            ("価格", Charset::Utf8, true, Mode::Csv),
+            ("価格.tsv", Charset::Utf8, false, Mode::Tsv),
+            ("価格.md", Charset::Utf8, false, Mode::Markdown),
+            ("価格.json", Charset::Utf8, false, Mode::Json),
+            ("価格.log", Charset::Utf8, false, Mode::Text),
+        ] {
+            let codec = Codec { charset, bom };
+            let path = dir.path().join(name);
+            let bytes = codec.encode(text)?;
+            fs::write(&path, &bytes)?;
+            let file = FileSession::open(&path, Some(codec))?;
+            assert_eq!(Mode::for_open(&path, &file), expected);
+            assert!(!file.document().dirty());
+            assert_eq!(file.document().buffer().text(), text);
+            assert_eq!(fs::read(&path)?, bytes);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn bounded_detection_uses_only_complete_utf8_records() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("sample.txt");
+        for (prefix, expected) in [("a\tb\n", Mode::Text), ("a\tb\n1\t2\n", Mode::Tsv)] {
+            // The sample ends inside a three-byte character in a longer row.
+            let text = format!(
+                "{prefix}x\t{}麦\n",
+                "y".repeat(64 * 1024 - prefix.len() - 3)
+            );
+            fs::write(&path, text)?;
+            let file = FileSession::open(&path, Some(super::UTF8))?;
+            assert_eq!(Mode::for_open(&path, &file), expected);
+            let (stream, _) = FileSession::start_stream(&path)?;
+            assert!(!stream.document().complete());
+            assert_eq!(Mode::for_open(&path, &stream), expected);
+        }
+        Ok(())
+    }
+
     #[test]
     fn undoing_a_long_cell_does_not_select_the_next_field() -> Result<()> {
         let mut tab = Tab::blank();

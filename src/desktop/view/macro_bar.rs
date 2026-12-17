@@ -11,12 +11,12 @@ fn tool(
 }
 
 fn row() -> Div {
-    div()
-        .flex()
-        .items_center()
-        .flex_wrap()
-        .gap_1()
-        .flex_shrink_0()
+    div().flex().items_center().gap_1()
+}
+
+fn header_row(row: Div) -> Div {
+    // Keep the embedded name and repeat-count scrollbars independently usable.
+    scrollbar::strip("macro-header", row.pb(px(7.)), 39.)
 }
 
 fn field(input: &Entity<Input>) -> Div {
@@ -62,11 +62,11 @@ impl Editor {
                 .child("マクロ"),
         );
         if m.playing() {
-            return pane.child(
+            return pane.child(header_row(
                 header
                     .child(tool(cx, "停止  Esc", Stop, true))
                     .child(m.status.clone()),
-            );
+            ));
         }
         if m.recording {
             header = header
@@ -107,9 +107,8 @@ impl Editor {
                     header = header
                         .child(
                             div()
-                                .truncate()
+                                .flex_shrink_0()
                                 .min_w(px(50.))
-                                .max_w(px(190.))
                                 .child(entry.name.clone()),
                         )
                         .child(format!("{} 操作", entry.steps.len()));
@@ -153,14 +152,14 @@ impl Editor {
                 .child(div().flex_1())
                 .child(tool(cx, "閉じる", Toggle, false));
         }
-        pane = pane.child(header);
+        pane = pane.child(header_row(header));
         if m.list {
             let n = m.store.entries().len();
             if n == 0 {
                 pane = pane.child("保存したマクロはありません");
             } else {
                 pane = pane.child(
-                    uniform_list(
+                    aux_list::rows(
                         "macro-list",
                         n,
                         cx.processor(|s, range: Range<usize>, _, cx| {
@@ -180,9 +179,8 @@ impl Editor {
                                         .hover(|d| d.bg(rgb(0xffefcb)))
                                         .child(
                                             div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .truncate()
+                                                .flex_grow_1()
+                                                .flex_shrink_0()
                                                 .child(entry.name.clone()),
                                         )
                                         .child(format!("{} 操作", entry.steps.len()))
@@ -194,7 +192,6 @@ impl Editor {
                                 .collect::<Vec<_>>()
                         }),
                     )
-                    .w_full()
                     .h(px(n.min(5) as f32 * 28.)),
                 );
             }
@@ -209,7 +206,7 @@ impl Editor {
                 let label = key_label(key);
                 keys = keys.child(tool(cx, label, Bind(key), m.key() == key));
             }
-            pane = pane.child(div().id("macro-keys").child(keys));
+            pane = pane.child(scrollbar::strip("macro-keys", keys, 32.));
         }
         if draft && !m.recording {
             pane=pane.child(div().text_color(rgb(MUTED))

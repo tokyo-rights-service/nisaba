@@ -1,6 +1,7 @@
 use super::*;
+use crate::scrollbar::horizontal;
 use json::{Kind, Node};
-use tree::{Action as J, Pick};
+use tree::{Action as J, MAX_LABEL_BYTES, Pick};
 
 fn kind_name(k: Kind) -> &'static str {
     match k {
@@ -13,11 +14,8 @@ fn kind_name(k: Kind) -> &'static str {
     }
 }
 
-fn short(s: &str) -> String {
-    let mut chars = s.chars();
-    let mut out = chars
-        .by_ref()
-        .take(160)
+fn single_line(s: &str) -> String {
+    s.chars()
         .map(|c| match c {
             '\r' => '␍',
             '\n' => '↵',
@@ -25,24 +23,51 @@ fn short(s: &str) -> String {
             c if c.is_control() => '�',
             c => c,
         })
-        .collect::<String>();
-    if chars.next().is_some() {
-        out.push('…');
-    }
-    out
+        .collect()
+}
+
+fn oversized(s: &str) -> String {
+    let prefix = single_line(&s[..s.floor_char_boundary(96)]);
+    format!("省略 · クリックで原文へ　{prefix}…")
 }
 
 fn value(raw: &str, kind: Kind, count: usize) -> String {
     match kind {
         Kind::Array => format!("[ {count} 件 ]"),
         Kind::Object => format!("{{ {count} 件 }}"),
-        Kind::String if raw.len() <= 16384 => match serde_json::from_str::<String>(raw) {
+        _ if raw.len() > MAX_LABEL_BYTES => oversized(raw),
+        Kind::String => match serde_json::from_str::<String>(raw) {
             Ok(s) if s.is_empty() => "\"\"".into(),
-            Ok(s) => short(&s),
-            Err(_) => short(raw),
+            Ok(s) => single_line(&s),
+            Err(_) => single_line(raw),
         },
-        _ => short(raw),
+        _ => single_line(raw),
     }
+}
+
+// Measure the children at their natural width. Only mounted rows participate,
+// so opening or scrolling a tree never shapes the whole document. Rebuilding
+// the outline after a fold clears these maxima.
+fn column(index: &tree::Outline, col: usize, cx: &Context<Editor>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .flex_1()
+        .min_w(index.columns[col])
+        .whitespace_nowrap()
+        .on_children_prepainted(cx.processor(move |s, bounds: Vec<Bounds<Pixels>>, w, _| {
+            let Some(index) = &mut s.tree.index else {
+                return;
+            };
+            let (Some(first), Some(last)) = (bounds.first(), bounds.last()) else {
+                return;
+            };
+            let width = last.right() - first.left() + px(8.);
+            if index.columns[col] < width {
+                index.columns[col] = width;
+                w.request_animation_frame();
+            }
+        }))
 }
 
 impl Editor {
@@ -76,7 +101,11 @@ impl Editor {
     }
 
     pub(super) fn json_tools(&self, cx: &Context<Self>) -> Div {
-        let mut row = bar().h(px(37.)).bg(rgb(OAT));
+        let mut row = bar()
+            .h(px(37.))
+            .bg(rgb(OAT))
+            .min_w_full()
+            .whitespace_nowrap();
         if self.tab().mode.dialect().is_some_and(json::Dialect::lines) {
             row = row.child(
                 div()
@@ -92,13 +121,12 @@ impl Editor {
             row = row
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
+                        .flex_shrink_0()
                         .ml_3()
                         .text_color(rgb(BROWN))
-                        .child(short(&tree::label(n, self.tab().mode))),
+                        .child(single_line(&tree::label(n, self.tab().mode))),
                 )
+                .child(div().flex_1())
                 .when(n.duplicate, |d| {
                     d.child(div().text_color(rgb(BROWN)).text_xs().child("重複パス"))
                 })
@@ -110,7 +138,7 @@ impl Editor {
                 ))
                 .child(button(cx, "値を編集", Command::Json(J::Edit), false));
         } else {
-            row = row.child(div().ml_3().truncate().text_color(rgb(MUTED)).child(
+            row = row.child(div().ml_3().flex_shrink_0().text_color(rgb(MUTED)).child(
                 if self.tree.index.is_none() {
                     "解析中…"
                 } else {
@@ -122,7 +150,7 @@ impl Editor {
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .child(row.id("json-tools").overflow_x_scroll());
+            .child(horizontal("json-tools", row).h(px(37.)).flex_shrink_0());
         if let Some(index) = &self.tree.index
             && let Some(issue) = index.data.issues.get(index.issue)
         {
@@ -135,21 +163,29 @@ impl Editor {
                 issue.message
             );
             tools = tools.child(
-                bar()
-                    .h(px(34.))
-                    .bg(rgb(0xffefcb))
-                    .text_color(rgb(BROWN))
-                    .child(div().flex_1().min_w_0().truncate().child(msg))
-                    .child(format!("{} / {count}", index.issue + 1))
-                    .child(button(
-                        cx,
-                        "該当箇所へ",
-                        Command::Json(J::Issue(false)),
-                        false,
-                    ))
-                    .when(count > 1, |d| {
-                        d.child(button(cx, "次の診断", Command::Json(J::Issue(true)), false))
-                    }),
+                horizontal(
+                    "json-issues",
+                    bar()
+                        .min_w_full()
+                        .whitespace_nowrap()
+                        .h(px(34.))
+                        .bg(rgb(0xffefcb))
+                        .text_color(rgb(BROWN))
+                        .child(div().flex_shrink_0().child(msg))
+                        .child(div().flex_1())
+                        .child(format!("{} / {count}", index.issue + 1))
+                        .child(button(
+                            cx,
+                            "該当箇所へ",
+                            Command::Json(J::Issue(false)),
+                            false,
+                        ))
+                        .when(count > 1, |d| {
+                            d.child(button(cx, "次の診断", Command::Json(J::Issue(true)), false))
+                        }),
+                )
+                .h(px(34.))
+                .flex_shrink_0(),
             );
         }
         tools
@@ -173,7 +209,15 @@ impl Editor {
                         .child("表示できる値がありません。原文を確認してください。"),
                 );
             } else {
-                body = body
+                let [key, value] = index.columns;
+                let contents = div()
+                    .flex()
+                    .flex_col()
+                    .flex_shrink_0()
+                    .h_full()
+                    .w_full()
+                    .min_w(key + value + px(24. + 91.))
+                    .pb(px(7.))
                     .child(
                         div()
                             .flex()
@@ -183,9 +227,9 @@ impl Editor {
                             .border_b_1()
                             .border_color(rgb(HAIR))
                             .text_color(rgb(OLIVE))
-                            .child(div().flex_1().pl_2().child("キー"))
-                            .child(div().flex_1().child("値"))
-                            .child(div().w(px(91.)).child("型")),
+                            .child(div().flex_1().min_w(key).pl_2().child("キー"))
+                            .child(div().flex_1().min_w(value).child("値"))
+                            .child(div().w(px(91.)).flex_shrink_0().child("型")),
                     )
                     .child(
                         uniform_list(
@@ -201,28 +245,39 @@ impl Editor {
                         .track_scroll(&self.tree.scroll)
                         .flex_1()
                         .min_h_0(),
-                    )
+                    );
+                body = body
+                    .child(horizontal("json-content", contents).flex_1().w_full())
                     .child(
-                        div()
-                            .h(px(33.))
-                            .px_3()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_color(rgb(MUTED))
-                            .text_xs()
-                            .border_t_1()
-                            .border_color(rgb(HAIR))
-                            .child(format!("{rows} / {} 項目", index.data.nodes.len()))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .truncate()
-                                    .child("ダブルクリック・Enter で編集"),
-                            )
-                            .when(rows < index.data.nodes.len(), |d| {
-                                d.child(button(cx, "すべて展開", Command::Json(J::Expand), false))
-                            }),
+                        horizontal(
+                            "json-footer",
+                            div()
+                                .min_w_full()
+                                .flex_shrink_0()
+                                .whitespace_nowrap()
+                                .h(px(33.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_color(rgb(MUTED))
+                                .text_xs()
+                                .border_t_1()
+                                .border_color(rgb(HAIR))
+                                .child(format!("{rows} / {} 項目", index.data.nodes.len()))
+                                .child(div().flex_shrink_0().child("ダブルクリック・Enter で編集"))
+                                .child(div().flex_1())
+                                .when(rows < index.data.nodes.len(), |d| {
+                                    d.child(button(
+                                        cx,
+                                        "すべて展開",
+                                        Command::Json(J::Expand),
+                                        false,
+                                    ))
+                                }),
+                        )
+                        .h(px(33.))
+                        .flex_shrink_0(),
                     );
             }
         }
@@ -244,18 +299,14 @@ impl Editor {
             format!("{} 行　$", n.line)
         } else if n.key.is_empty() {
             "\"\"".to_string()
+        } else if n.key.len() > MAX_LABEL_BYTES {
+            oversized(&n.key)
         } else {
-            short(&n.key)
+            single_line(&n.key)
         };
         let selected = index.current == Some(ix);
-        let mut name = div()
-            .flex()
-            .items_center()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .pr_2()
-            .child(div().w(px(13. * n.depth.min(8) as f32)).flex_shrink_0());
+        let mut name =
+            column(index, 0, cx).child(div().w(px(13. * n.depth as f32)).flex_shrink_0());
         if index.counts[ix] > 0 {
             name = name.child(
                 div()
@@ -279,9 +330,28 @@ impl Editor {
             name = name.child(div().w(px(23.)).flex_shrink_0());
         }
         name = name
-            .child(div().min_w_0().truncate().child(label))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .id(("json-key", ix))
+                    .when(n.key.len() > MAX_LABEL_BYTES, |d| {
+                        d.text_color(rgb(OLIVE))
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                cx.stop_propagation();
+                                s.pick_node(key, ix, Pick::KeySource, w, cx);
+                            }))
+                    })
+                    .child(label),
+            )
             .when(n.duplicate, |d| {
-                d.child(div().text_xs().ml_1().text_color(rgb(BROWN)).child("重複"))
+                d.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .ml_1()
+                        .text_color(rgb(BROWN))
+                        .child("重複"),
+                )
             });
         let raw = self
             .input
@@ -309,17 +379,24 @@ impl Editor {
             .when(!selected, |d| d.hover(|s| s.bg(rgb(OAT))))
             .child(name)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .pr_2()
-                    .text_color(rgb(color))
-                    .child(display),
+                column(index, 1, cx).child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(rgb(color))
+                        .id(("json-value", ix))
+                        .when(tree::scalar(n.kind) && raw.len() > MAX_LABEL_BYTES, |d| {
+                            d.on_click(cx.listener(move |s, _, w, cx| {
+                                cx.stop_propagation();
+                                s.pick_node(key, ix, Pick::ValueSource, w, cx);
+                            }))
+                        })
+                        .child(display),
+                ),
             )
             .child(
                 div()
                     .w(px(91.))
+                    .flex_shrink_0()
                     .text_xs()
                     .text_color(rgb(MUTED))
                     .child(kind_name(n.kind)),
@@ -343,6 +420,22 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::{Kind, value};
+    #[test]
+    fn preserve_the_end_of_long_keys_and_escaped_values() {
+        let key = "麦".repeat(200);
+        assert_eq!(super::single_line(&key), key);
+        let raw = format!(r#""{}\u9ea6""#, "x".repeat(8192));
+        assert!(value(&raw, Kind::String, 0).ends_with('麦'));
+    }
+
+    #[test]
+    fn oversized_scalar_preview_is_bounded_before_json_decoding() {
+        let raw = format!(r#""{}""#, "麦".repeat(1024 * 1024));
+        let shown = value(&raw, Kind::String, 0);
+        assert!(shown.contains("クリックで原文へ") && shown.len() < 256);
+        assert_eq!(value(&raw, Kind::Array, 3), "[ 3 件 ]");
+    }
+
     #[test]
     fn show_decoded_strings_and_verbatim_numbers() {
         assert_eq!(value(r#""\u9ea6""#, Kind::String, 0), "麦");

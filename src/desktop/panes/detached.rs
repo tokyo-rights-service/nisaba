@@ -884,7 +884,8 @@ impl Render for SourceWindow {
                             .when(show, |d| d.child(self.sidebar.clone()))
                             .child(body),
                     )
-                    .child(
+                    .child(scrollbar::strip(
+                        "detached-footer",
                         row()
                             .h(px(32.))
                             .px_3()
@@ -893,9 +894,8 @@ impl Render for SourceWindow {
                             .child(input.status())
                             .child(
                                 div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
+                                    .flex_grow_1()
+                                    .flex_shrink_0()
                                     .text_color(rgb(0x803f21))
                                     .child(message),
                             )
@@ -904,7 +904,8 @@ impl Render for SourceWindow {
                                     .child(tab.file.codec().charset.name())
                                     .when(tab.file.codec().bom, |d| d.child("BOM"))
                             }),
-                    )
+                        32.,
+                    ))
                     .when(!locked, |d| bars.bind(d, cx)),
             )
     }

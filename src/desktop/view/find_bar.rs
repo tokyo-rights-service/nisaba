@@ -59,7 +59,7 @@ impl Editor {
                 d.child(control(cx, "中止", Action::Stop, false))
             })
             .child(control(cx, "閉じる", Action::Close, false));
-        let mut options = line().flex_wrap();
+        let mut options = line();
         for (label, scope) in [
             ("文書", Scope::Document),
             ("選択内", Scope::Selection),
@@ -158,22 +158,26 @@ impl Editor {
         } else {
             "Enter で次へ　Shift + Enter で前へ"
         };
-        bar.child(options).child(
-            line()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(rgb(if f.results.partial || !f.status.is_empty() {
-                            BROWN
-                        } else {
-                            OLIVE
-                        }))
-                        .child(status),
-                )
-                .child(div().text_color(rgb(MUTED)).child(hint)),
-        )
+        // Keep the column input's own scrollbar above the options scrollbar.
+        bar.child(scrollbar::strip("search-options", options.pb(px(7.)), 39.))
+            .child(scrollbar::strip(
+                "search-status",
+                line()
+                    .pb_1()
+                    .child(
+                        div()
+                            .flex_grow_1()
+                            .flex_shrink_0()
+                            .text_color(rgb(if f.results.partial || !f.status.is_empty() {
+                                BROWN
+                            } else {
+                                OLIVE
+                            }))
+                            .child(status),
+                    )
+                    .child(div().flex_shrink_0().text_color(rgb(MUTED)).child(hint)),
+                24.,
+            ))
     }
 
     pub(super) fn find_results(&self, cx: &Context<Self>) -> impl IntoElement {
@@ -203,7 +207,7 @@ impl Editor {
             );
         }
         let list =
-            uniform_list(
+            aux_list::rows(
                 if history { "history" } else { "matches" },
                 count,
                 cx.processor(move |s, range: Range<usize>, _, cx| {
@@ -233,7 +237,7 @@ impl Editor {
                                     d.bg(rgb(0xdce6bc))
                                 })
                                 .hover(|d| d.bg(rgb(0xffefcb)))
-                                .child(div().truncate().child(label))
+                                .child(label)
                                 .on_click(cx.listener(move |s, _, w, cx| {
                                     s.dispatch(Command::Find(cmd), w, cx)
                                 }))
@@ -241,14 +245,8 @@ impl Editor {
                         .collect::<Vec<_>>()
                 }),
             )
-            .w_full()
-            .h(px(26. * count.min(5) as f32));
-        pane.when(count > 0, |d| {
-            d.child(if history {
-                list
-            } else {
-                list.track_scroll(&f.scroll)
-            })
-        })
+            .h(px(26. * count.min(5) as f32))
+            .when(!history, |d| d.track_scroll(&f.scroll));
+        pane.when(count > 0, |d| d.child(list))
     }
 }

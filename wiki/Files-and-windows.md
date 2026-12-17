@@ -19,13 +19,19 @@ Ctrl+Shift+B toggles the toolbar for the current window. The menus remain availa
 - Save As keeps the current encoding and byte order mark (BOM) by default. For edited ISO-2022-JP files or text that cannot round-trip through the current encoding, choose **ファイル → UTF-8（BOM なし）で別名保存** or search for `file.utf8`. Choose a fresh destination and verify the result.
 - Files over 8 MiB use [progressive loading](Large-files.md) and require UTF-8. When loading is incomplete, wait for it to finish before saving.
 
+## Horizontal scrolling
+
+A bar appears along the bottom of a view when its content extends past the right edge. Drag the thumb or click the track. Each pane scrolls independently. For example, you can inspect a long JSON value while keeping the beginning of the source line in view. The same controls work in separate windows, tab strips, the folder tree, search results and other lists.
+
+Line numbers stay in place while the ruler moves with the text. Moving the caret or typing brings the insertion point back into view. Lists measure visible rows as you scroll, so the available horizontal range can change.
+
 ## Folders and tabs
 
 Open folders with Ctrl+Shift+O, drop files and folders into the window, or pass paths at launch. The sidebar is initially hidden until you add a folder or show it with Ctrl+B. Toggle the toolbar independently with Ctrl+Shift+B.
 
 - Expand folders to load one level at a time. 絞込 filters filenames in expanded folders. Escape clears the filter and returns to the document. The target icon reveals the active file. The refresh icon updates the listing.
 - Click … on a row to create a file or folder, rename an item, duplicate the saved file, copy its full path, open its containing folder or move it to the trash. Press Escape to cancel. Close all tabs under an item before trashing it. On Linux, opening a folder uses `xdg-open` and trash requires `gio` and a supported volume. If trash is unavailable, the editor stops and reports the error.
-- Use the star to add a folder to favorites. The × on a root removes it from the sidebar and leaves its files intact. Drag the sidebar’s right edge or use − and ＋ at the bottom to adjust its width.
+- Use the star to add a folder to favorites. The × on a root removes it from the sidebar and leaves its files intact. Drag the sidebar’s right edge to adjust its width. Each window remembers its sidebar width. The divider replaces the − and ＋ buttons formerly at the bottom of the sidebar.
 - Ctrl+P pins or unpins the active tab. Drag tabs to reorder within the pinned or unpinned group. Ctrl+Tab and Ctrl+Shift+Tab switch tabs. Ctrl+Shift+T reopens a closed file from disk during the current run. Discarded edits and untitled notes stay closed.
 - Click **×** on a tab label to close that tab, including a pinned or background tab. If a discard prompt appears, check the filename before confirming. Choose **戻る** to cancel and keep editing where you left off.
 

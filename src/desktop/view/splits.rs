@@ -180,7 +180,7 @@ impl Editor {
                 .text_xs()
                 .bg(rgb(if active { 0xe9ecd9 } else { OAT }))
                 .text_color(rgb(if active { OLIVE } else { MUTED }))
-                .child(div().min_w_0().flex_1().truncate().child(name))
+                .child(div().flex_grow_1().flex_shrink_0().child(name))
         };
         let controls = |name: SharedString, action| button(cx, name, Command::View(action), false);
         let group = || {
@@ -211,33 +211,29 @@ impl Editor {
                     .flex_shrink_0()
                     .when(split.below, |d| d.h(ratio).w_full())
                     .when(!split.below, |d| d.w(ratio).h_full())
-                    .child(
+                    .child(scrollbar::strip(
+                        "primary-bar",
                         header("主画面", self.tab(), !focused)
                             .child(controls("−".into(), V::Resize(-10)))
                             .child(controls(format!("{}%", split.percent).into(), V::Resize(0)))
-                            .child(controls("＋".into(), V::Resize(10)))
-                            .id("primary-bar")
-                            .overflow_x_scroll(),
-                    )
+                            .child(controls("＋".into(), V::Resize(10))),
+                        34.,
+                    ))
                     .child(content),
             )
             .child(divider)
             .child(
                 group()
                     .flex_1()
-                    .child(
+                    .child(scrollbar::strip(
+                        "secondary-bar",
                         header("原文", tab, focused)
                             .child(controls("切替".into(), V::Focus))
-                            .child(controls("解除".into(), V::Single))
-                            .id("secondary-bar")
-                            .overflow_x_scroll(),
-                    )
+                            .child(controls("解除".into(), V::Single)),
+                        34.,
+                    ))
                     .when(tab.file.is_streamed(), |d| {
-                        let mut line = bar()
-                            .id("side-page")
-                            .overflow_x_scroll()
-                            .h(px(32.))
-                            .text_xs();
+                        let mut line = bar().h(px(32.)).text_xs();
                         for (label, m) in pages::MOVES {
                             line = line.child(button(cx, label, Command::SidePage(Some(m)), false));
                         }
@@ -253,11 +249,15 @@ impl Editor {
                                 false,
                             ));
                         }
-                        d.child(line.child(if tab.has_more() {
-                            tab.status()
-                        } else {
-                            peer.range_label()
-                        }))
+                        d.child(scrollbar::strip(
+                            "side-page",
+                            line.child(if tab.has_more() {
+                                tab.status()
+                            } else {
+                                peer.range_label()
+                            }),
+                            32.,
+                        ))
                     })
                     .child(
                         div()

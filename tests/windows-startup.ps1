@@ -12,9 +12,13 @@ foreach ($cpu in "arm64","x64") {
     $folder = "$state\test folder"
     [IO.Directory]::CreateDirectory($folder) | Out-Null
     $file = "$folder\check.txt"
-    [IO.File]::WriteAllText($file, "test")
+    $csv = "$folder\orders.TXT"
+    $tsv = "$folder\stock.txt"
+    [IO.File]::WriteAllText($file, "Hello, world." + [Environment]::NewLine + "Goodbye, everyone.")
+    [IO.File]::WriteAllText($csv, 'id,name' + [Environment]::NewLine + '001,"one,two"')
+    [IO.File]::WriteAllText($tsv, "sku" + [char]9 + "price" + [Environment]::NewLine + "123" + [char]9 + "1,000")
     $info.EnvironmentVariables["NISABA_RECOVERY"] = "1"
-    $info.Arguments = '"' + $folder + '" "' + $file + '"'
+    $info.Arguments = '"' + $folder + '" "' + $file + '" "' + $csv + '" "' + $tsv + '"'
     foreach ($phase in "open", "restore") {
         if ($phase -eq "restore") { $info.Arguments = "" }
         Write-Output "$cpu $phase"
@@ -38,8 +42,15 @@ foreach ($cpu in "arm64","x64") {
             Write-Output "Exited $($p.ExitCode)"
             Write-Output "test directory $state"
             $lines = [IO.File]::ReadAllLines("$state\recovery\session.v1")
-            if ($lines.Length -ne 3 -or !$lines[1].Contains('"sidebar":true') -or !$lines[2].Contains('"body":"Saved"')) { throw "Missing folder or document" }
-            Write-Output "Folder and document recorded"
+            if ($lines.Length -ne 5 -or !$lines[1].Contains('"sidebar":true')) { throw "Missing folder or documents" }
+            $expected = @("Text", "Csv", "Tsv")
+            for ($n=0; $n -lt $expected.Length; $n++) {
+                $row = $lines[$n+2].Split([char]9, 2)[1] | ConvertFrom-Json
+                if ($row[1].view.mode -cne $expected[$n] -or $row[1].document.body -ne "Saved") {
+                    throw "Expected saved $($expected[$n]) tab on $phase"
+                }
+            }
+            Write-Output "Folder and TXT modes OK (Text, Csv, Tsv)"
         } finally {
             if (!$p.HasExited) { $p.Kill() }
         }

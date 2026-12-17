@@ -1,8 +1,9 @@
 use super::*;
+use crate::scrollbar::{horizontal, tracked};
 use markdown::{
     edit::Action as Edit,
     paste::Align,
-    render::{Alignment, Block, Kind, Style},
+    render::{Alignment, Kind, Style},
 };
 use md::{Action as M, Layout};
 
@@ -61,7 +62,9 @@ impl Editor {
                     .child(tool(cx, "自動に戻す", M::Automatic, false));
             }
         }
-        row.id("markdown-tools").overflow_x_scroll()
+        horizontal("markdown-tools", row.min_w_full().whitespace_nowrap())
+            .h(px(36.))
+            .flex_shrink_0()
     }
 
     pub(super) fn markdown_pane(&self, cx: &Context<Self>) -> Div {
@@ -78,8 +81,7 @@ impl Editor {
             ))
             .child(
                 div()
-                    .flex_1()
-                    .truncate()
+                    .flex_shrink_0()
                     .child(if self.preview.pending.is_some() {
                         "更新中…".to_string()
                     } else if let Some(reason) = md.manual {
@@ -96,6 +98,7 @@ impl Editor {
                         "プレビュー　·　クリックで原文へ".to_owned()
                     }),
             )
+            .child(div().flex_1())
             .child(tool(cx, "更新", M::Refresh, false));
         if md.manual.is_some() {
             header = header.child(tool(cx, "自動に戻す", M::Automatic, false));
@@ -117,48 +120,61 @@ impl Editor {
                             .child("見出しがありません"),
                     );
                 }
-                body = body.child(
-                    uniform_list(
-                        "markdown-outline",
-                        self.preview.headings.len(),
-                        cx.processor(move |s, range: Range<usize>, _, cx| {
-                            range
-                                .map(|n| {
-                                    let ix = s.preview.headings[n];
-                                    let b = &s.preview.blocks[ix];
-                                    let level = match b.kind {
-                                        Kind::Heading(l) => l,
-                                        _ => 1,
-                                    };
-                                    div()
-                                        .id(("heading", ix))
-                                        .h(px(34.))
-                                        .pl(px(16. * level as f32))
-                                        .py_1()
-                                        .truncate()
-                                        .cursor_pointer()
-                                        .hover(|d| d.bg(rgb(OAT)))
-                                        .on_click(cx.listener(move |s, _, w, cx| {
-                                            s.dispatch(Command::Markdown(M::Jump(rev, ix)), w, cx)
-                                        }))
-                                        .child(b.text.clone())
-                                })
-                                .collect()
-                        }),
-                    )
-                    .flex_1()
-                    .min_h_0(),
+                let outline = aux_list::rows(
+                    "markdown-outline",
+                    self.preview.headings.len(),
+                    cx.processor(move |s, range: Range<usize>, _, cx| {
+                        range
+                            .map(|n| {
+                                let ix = s.preview.headings[n];
+                                let b = &s.preview.blocks[ix];
+                                let level = match b.kind {
+                                    Kind::Heading(l) => l,
+                                    _ => 1,
+                                };
+                                div()
+                                    .flex()
+                                    .pr_3()
+                                    .id(("heading", ix))
+                                    .h(px(34.))
+                                    .pl(px(16. * level as f32))
+                                    .py_1()
+                                    .cursor_pointer()
+                                    .hover(|d| d.bg(rgb(OAT)))
+                                    .on_click(cx.listener(move |s, _, w, cx| {
+                                        s.dispatch(Command::Markdown(M::Jump(rev, ix)), w, cx)
+                                    }))
+                                    .child(div().flex_shrink_0().child(
+                                        if b.text.len() > md::MAX_LINE_BYTES {
+                                            md::OMITTED_LINE.to_owned()
+                                        } else {
+                                            b.text.replace('\n', " ")
+                                        },
+                                    ))
+                            })
+                            .collect()
+                    }),
                 );
+                body = body.child(outline);
             } else {
+                let preview = list(
+                    self.preview.list.clone(),
+                    cx.processor(move |s, ix: usize, _, cx| {
+                        paragraph(&s.preview, rev, ix, cx).into_any_element()
+                    }),
+                )
+                .flex_shrink_0()
+                .w_full()
+                .h_full()
+                .min_w(self.preview.table_width.max(self.preview.code_width));
                 body = body.child(
-                    list(
-                        self.preview.list.clone(),
-                        cx.processor(move |s, ix: usize, _, cx| {
-                            paragraph(&s.preview.blocks[ix], rev, ix, cx).into_any_element()
-                        }),
+                    tracked(
+                        "markdown-body",
+                        div().flex().pb(px(7.)).child(preview),
+                        &self.preview.horizontal,
                     )
                     .flex_1()
-                    .min_h_0(),
+                    .w_full(),
                 );
             }
         }
@@ -170,7 +186,11 @@ impl Editor {
             .h_full()
             .border_l_1()
             .border_color(rgb(HAIR))
-            .child(header.id("markdown-header").overflow_x_scroll())
+            .child(
+                horizontal("markdown-header", header.min_w_full().whitespace_nowrap())
+                    .h(px(37.))
+                    .flex_shrink_0(),
+            )
             .child(body)
     }
 }
@@ -201,15 +221,40 @@ fn highlight(style: Style) -> HighlightStyle {
     h
 }
 
-fn paragraph(b: &Block, rev: Revision, ix: usize, cx: &Context<Editor>) -> impl IntoElement {
+fn visible_columns(count: usize, left: Pixels, width: Pixels) -> Range<usize> {
+    // Include the maximum indentation and one partial column at each edge.
+    let first = (f32::from(left) / md::COLUMN) as usize;
+    let end = (f32::from(left + width) / md::COLUMN) as usize + 2;
+    first.saturating_sub(2).min(count)..end.min(count)
+}
+
+// Keep potential multi-line cells in layout even off screen. Otherwise moving
+// sideways changes the height of a table row and the list's vertical anchor.
+// Six 16 px glyphs fit inside a 120 px column after padding and the border.
+fn may_wrap(text: &str) -> bool {
+    text.chars().nth(6).is_some() || text.contains(['\n', '\t'])
+}
+
+fn paragraph(
+    preview: &md::Preview,
+    rev: Revision,
+    ix: usize,
+    cx: &Context<Editor>,
+) -> impl IntoElement {
+    let b = &preview.blocks[ix];
+    let viewport = preview.horizontal.bounds().size.width;
     let mut row = div()
+        .when(
+            viewport > px(0.) && !matches!(b.kind, Kind::Code(_) | Kind::Metadata),
+            |d| d.max_w(viewport.max(md::table_width(b))),
+        )
         .w_full()
         .flex()
         .items_start()
         .gap_2()
         .text_base()
         .line_height(px(25.))
-        .pl(px(18. + 16. * b.depth.min(8) as f32))
+        .pl(px(md::indent(b)))
         .pr_4()
         .py_1();
     let mut body = div().flex_1().min_w_0();
@@ -274,7 +319,21 @@ fn paragraph(b: &Block, rev: Revision, ix: usize, cx: &Context<Editor>) -> impl 
             } else {
                 "YAML"
             };
-            body = body
+            let padding = px(md::indent(b) + 16.);
+            row = row.on_children_prepainted(cx.processor(
+                move |s, children: Vec<Bounds<Pixels>>, w, _| {
+                    if let Some(child) = children.first() {
+                        let width = child.size.width + padding;
+                        if s.preview.code_width < width {
+                            s.preview.code_width = width;
+                            w.request_animation_frame();
+                        }
+                    }
+                },
+            ));
+            body = div()
+                .flex_shrink_0()
+                .whitespace_nowrap()
                 .bg(rgb(OAT))
                 .rounded_md()
                 .px_3()
@@ -296,7 +355,8 @@ fn paragraph(b: &Block, rev: Revision, ix: usize, cx: &Context<Editor>) -> impl 
             alignment,
         } => {
             text = false;
-            row = row.py_0();
+            // A wider table or code block can move every cell off screen.
+            row = row.py_0().min_h(px(if *header { 35. } else { 34. }));
             body = body
                 .flex()
                 .border_l_1()
@@ -306,26 +366,46 @@ fn paragraph(b: &Block, rev: Revision, ix: usize, cx: &Context<Editor>) -> impl 
                         .border_t_1()
                         .font_weight(FontWeight::SEMIBOLD)
                 });
-            const DISPLAY_COLUMNS: usize = 8;
+            let wide = md::table_width(b) > viewport;
+            let columns = visible_columns(cells.len(), -preview.horizontal.offset().x, viewport);
             let mut start = 0;
-            for (column, cell) in cells.iter().take(DISPLAY_COLUMNS).enumerate() {
+            let mut skipped = 0;
+            for (column, cell) in cells.iter().enumerate() {
                 let end = start + cell.len();
-                let content = StyledText::new(cell.clone()).with_highlights(
-                    b.spans
-                        .iter()
-                        .filter(|s| start <= s.range.start && s.range.end <= end)
-                        .map(|s| {
-                            (
-                                s.range.start - start..s.range.end - start,
-                                highlight(s.style),
-                            )
-                        }),
-                );
+                if wide && !columns.contains(&column) && !may_wrap(cell) {
+                    skipped += 1;
+                    start = end + 1;
+                    continue;
+                }
+                if skipped > 0 {
+                    body = body.child(div().flex_shrink_0().w(px(skipped as f32 * md::COLUMN)));
+                    skipped = 0;
+                }
+                let content = if cell.len() > md::MAX_LINE_BYTES && !cell.contains('\n') {
+                    StyledText::new(md::OMITTED_LINE)
+                } else {
+                    StyledText::new(cell.clone()).with_highlights(
+                        b.spans[b.spans.partition_point(|s| s.range.start < start)..]
+                            .iter()
+                            .take_while(|s| s.range.end <= end)
+                            .map(|s| {
+                                (
+                                    s.range.start - start..s.range.end - start,
+                                    highlight(s.style),
+                                )
+                            }),
+                    )
+                };
                 start = end + 1;
                 body = body.child(
                     div()
-                        .flex_1()
-                        .min_w_0()
+                        .map(|d| {
+                            if wide {
+                                d.w(px(md::COLUMN)).flex_shrink_0()
+                            } else {
+                                d.flex_1().min_w_0()
+                            }
+                        })
                         .px_2()
                         .py_1()
                         .border_b_1()
@@ -341,15 +421,6 @@ fn paragraph(b: &Block, rev: Revision, ix: usize, cx: &Context<Editor>) -> impl 
                         )
                         .overflow_hidden()
                         .child(content),
-                );
-            }
-            if cells.len() > DISPLAY_COLUMNS {
-                body = body.child(
-                    div()
-                        .w(px(64.))
-                        .text_xs()
-                        .text_color(rgb(MUTED))
-                        .child(format!("他 {} 列", cells.len() - DISPLAY_COLUMNS)),
                 );
             }
         }
@@ -377,36 +448,41 @@ fn paragraph(b: &Block, rev: Revision, ix: usize, cx: &Context<Editor>) -> impl 
         .child(body)
 }
 
-fn sample(label: &str, text: &str) -> Div {
-    let mut box_ = div().bg(rgb(OAT)).p_2().rounded_md().child(
-        div()
-            .text_xs()
-            .text_color(rgb(MUTED))
-            .child(label.to_owned()),
-    );
-    for line in text.lines().take(4) {
-        box_ = box_.child(
-            div().truncate().child(
-                line.chars()
-                    .take(160)
-                    .collect::<String>()
-                    .replace('\t', " ⇥ "),
-            ),
+fn sample(id: &'static str, label: &str, text: &str) -> Div {
+    let mut box_ = div()
+        .min_w_full()
+        .flex_shrink_0()
+        .whitespace_nowrap()
+        .bg(rgb(OAT))
+        .p_2()
+        .rounded_md()
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgb(MUTED))
+                .child(label.to_owned()),
         );
+    for line in text.lines().take(4) {
+        box_ = box_.child(div().child(if line.len() > md::MAX_LINE_BYTES {
+            "長い行の見本を省略（貼り付け内容は保持）".to_owned()
+        } else {
+            line.replace('\t', " ⇥ ")
+        }));
     }
-    box_
+    horizontal(id, box_).flex_shrink_0().w_full()
 }
 
 pub(super) fn paste_card(p: &md::Paste, cx: &Context<Editor>) -> Div {
     let mut card = div().flex().flex_col().gap_2().child(
         div()
             .flex()
+            .flex_wrap()
             .gap_1()
             .child(tool(cx, "CSV", M::Delimiter(','), p.delimiter == ','))
             .child(tool(cx, "TSV", M::Delimiter('\t'), p.delimiter == '\t'))
             .child(tool(cx, "先頭行を見出しにする", M::Header, p.header)),
     );
-    let mut align = div().flex().gap_1();
+    let mut align = div().flex().flex_wrap().gap_1();
     for (name, a) in [
         ("指定なし", Align::Default),
         ("左寄せ", Align::Left),
@@ -417,10 +493,11 @@ pub(super) fn paste_card(p: &md::Paste, cx: &Context<Editor>) -> Div {
     }
     card = card
         .child(align)
-        .child(sample("変換前　·　先頭 4 行", &p.source));
+        .child(sample("paste-source", "変換前　·　先頭 4 行", &p.source));
     match &p.converted {
         Ok(c) => {
             card = card.child(sample(
+                "paste-result",
                 &format!("変換後　·　入力 {} 行 × {} 列", c.rows, c.columns),
                 &c.markdown,
             ));
@@ -443,4 +520,20 @@ pub(super) fn paste_card(p: &md::Paste, cx: &Context<Editor>) -> Div {
         Err(e) => card = card.child(div().text_color(rgb(BROWN)).child(e.clone())),
     }
     card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{md, px, visible_columns};
+    #[test]
+    fn virtual_table_includes_both_ends_and_skips_distant_cells() {
+        assert_eq!(visible_columns(10_000, px(0.), px(300.)).start, 0);
+        let last = visible_columns(10_000, px(10_000. * md::COLUMN - 300.), px(300.));
+        assert_eq!(last.end, 10_000);
+        assert!(last.len() <= 6);
+        assert!(visible_columns(2, px(1_000.), px(300.)).is_empty());
+        assert!(super::may_wrap("a\nb"));
+        assert!(super::may_wrap("長い値が折り返される"));
+        assert!(!super::may_wrap("値"));
+    }
 }

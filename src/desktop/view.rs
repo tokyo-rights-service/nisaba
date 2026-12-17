@@ -1,4 +1,5 @@
 use super::*;
+mod aux_list;
 mod find_bar;
 mod grid;
 mod json_pane;
@@ -143,7 +144,11 @@ impl Editor {
                             .bg(rgb(OAT))
                             .hover(|d| d.bg(rgb(HAIR)))
                             .child(div().text_color(rgb(OLIVE)).child(label))
-                            .child(div().text_xs().truncate().child(path))
+                            .child(scrollbar::strip(
+                                ("unsaved-path", index),
+                                div().text_xs().child(path),
+                                22.,
+                            ))
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 s.dispatch(Command::ShowUnsaved(revision), w, cx)
                             })),
@@ -278,7 +283,7 @@ impl Editor {
                 use seere::Action::*;
                 let link = |label, action, on| button(cx, label, Command::Seere(action), on);
                 card = card.child(title(if plan.selection { "選択範囲を seere にコピー" } else { "seere で開く" }))
-                  .child(div().truncate().child(self.seere_title(cx)))
+                  .child(scrollbar::strip("seere-title",div().child(self.seere_title(cx)),26.))
                   .child(div().flex().flex_wrap().gap_2()
                     .child(link("CSV",Csv,plan.layout.csv))
                     .child(link("TSV",Tsv,!plan.layout.csv))
@@ -355,14 +360,15 @@ impl Editor {
             .bg(rgb(PAPER))
             .rounded_lg()
             .shadow_lg()
-            .child(
+            .child(scrollbar::strip(
+                "file-name",
                 div()
                     .text_lg()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .truncate()
                     .text_color(rgb(BROWN))
                     .child(workspace::name(&menu.path)),
-            )
+                32.,
+            ))
             .child(
                 div()
                     .text_xs()
@@ -471,7 +477,7 @@ impl Editor {
             .child(panel.id("file-card").max_h_full().overflow_y_scroll())
     }
 
-    fn top(&self, cx: &Context<Self>) -> impl IntoElement {
+    fn top(&self, cx: &Context<Self>) -> Div {
         let mut line = bar().bg(rgb(OAT)).child(
             div()
                 .text_color(rgb(BROWN))
@@ -501,13 +507,17 @@ impl Editor {
                 let text = format!("未保存  ・  {}  {}", index + 1, title);
                 return line
                     .child(
-                        div()
-                            .id("confirm-tab")
-                            .w(px(262.))
-                            .min_w_0()
-                            .truncate()
-                            .child(text.clone())
-                            .tooltip(move |_, cx| chrome::tip(text.clone(), cx)),
+                        scrollbar::horizontal(
+                            "confirm-title",
+                            div()
+                                .id("confirm-tab")
+                                .flex_shrink_0()
+                                .child(text.clone())
+                                .tooltip(move |_, cx| chrome::tip(text.clone(), cx)),
+                        )
+                        .w(px(262.))
+                        .h(px(28.))
+                        .flex_shrink_0(),
                     )
                     .child(button(
                         cx,
@@ -543,7 +553,17 @@ impl Editor {
             return line
                 .child(button(cx, "適用", Command::Apply, true))
                 .child(button(cx, "キャンセル", Command::Cancel, false))
-                .child(div().truncate().child(draft.label.clone()));
+                .child(
+                    scrollbar::horizontal(
+                        "draft-label",
+                        div()
+                            .whitespace_nowrap()
+                            .flex_shrink_0()
+                            .child(draft.label.clone()),
+                    )
+                    .flex_1()
+                    .h(px(28.)),
+                );
         }
         line
     }
@@ -770,7 +790,17 @@ impl Editor {
                     .bg(rgb(OAT))
                     .child(button(cx, "適用", Command::Apply, true))
                     .child(button(cx, "キャンセル", Command::Cancel, false))
-                    .child(div().truncate().child(draft.label.clone())),
+                    .child(
+                        scrollbar::horizontal(
+                            "draft-label",
+                            div()
+                                .whitespace_nowrap()
+                                .flex_shrink_0()
+                                .child(draft.label.clone()),
+                        )
+                        .flex_1()
+                        .h(px(28.)),
+                    ),
             );
         }
         self.format_tools(column, cx)
@@ -831,7 +861,7 @@ impl Editor {
     }
 
     fn modes(&self, cx: &Context<Self>) -> impl IntoElement {
-        self.mode_row(cx).id("mode-tools").overflow_x_scroll()
+        scrollbar::strip("mode-tools", self.mode_row(cx), 43.)
     }
     fn mode_row(&self, cx: &Context<Self>) -> Div {
         let mut line = bar();
@@ -847,11 +877,17 @@ impl Editor {
         }
         if let Some(path) = self.retry.front() {
             let label = workspace::tab_label(path, self.retry.iter().map(PathBuf::as_path));
-            line = line.child(div().min_w(px(100.)).flex_1().truncate().child(format!(
-                "{}　文字コード指定（残り{}件）",
-                label,
-                self.retry.len()
-            )));
+            line = line.child(
+                div()
+                    .min_w(px(100.))
+                    .flex_grow_1()
+                    .flex_shrink_0()
+                    .child(format!(
+                        "{}　文字コード指定（残り{}件）",
+                        label,
+                        self.retry.len()
+                    )),
+            );
             for ch in [
                 Charset::Utf8,
                 Charset::Cp932,
@@ -965,7 +1001,7 @@ impl Render for Editor {
             .h(px(32.))
             .bg(rgb(OAT))
             .text_xs()
-            .child(div().truncate().child(position))
+            .child(div().flex_shrink_0().child(position))
             .when(self.draft.is_none(), |d| {
                 d.children(input.labels().into_iter().map(|(label, toggle)| {
                     div()
@@ -990,16 +1026,16 @@ impl Render for Editor {
                 s.child(
                     div()
                         .text_color(rgb(BROWN))
-                        .truncate()
+                        .flex_shrink_0()
                         .child(self.recovery.warning.clone()),
                 )
             })
             .child(
                 div()
-                    .flex_1()
+                    .flex_grow_1()
                     .ml_3()
                     .text_color(rgb(if self.notice.is_empty() { MUTED } else { BROWN }))
-                    .truncate()
+                    .flex_shrink_0()
                     .child(if self.notice.is_empty() {
                         if file.is_streamed() && self.draft.is_none() {
                             let range = if secondary {
@@ -1124,7 +1160,7 @@ impl Render for Editor {
                 s.mapped_key(ev, w, cx);
             }))
             .child(if self.confirm.is_some() || self.draft.is_some() {
-                self.top(cx).into_any_element()
+                scrollbar::strip("prompt", self.top(cx), 43.).into_any_element()
             } else {
                 bars.header(cx).into_any_element()
             })
@@ -1153,7 +1189,7 @@ impl Render for Editor {
                             ),
                     ),
             )
-            .child(footer)
+            .child(scrollbar::strip("footer", footer, 32.))
             .when(!modal, |d| bars.bind(d, cx))
             .when_some(self.keyboard.page, |d, p| {
                 if p == keyboard::Page::Preferences {

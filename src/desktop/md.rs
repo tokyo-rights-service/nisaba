@@ -46,9 +46,56 @@ pub struct Preview {
     pub blocks: Vec<Block>,
     pub headings: Vec<usize>,
     pub list: ListState,
+    pub horizontal: ScrollHandle,
+    pub code_width: Pixels,
+    pub table_width: Pixels,
     pub revision: Option<Revision>,
     pub pending: Option<Task<()>>,
     generation: u64,
+}
+
+pub const COLUMN: f32 = 120.;
+pub const MAX_LINE_BYTES: usize = 64 * 1024;
+pub const OMITTED_LINE: &str = "長い行を省略 · クリックで原文へ";
+
+// Only unwrapped runs need a guard. Preserve ordinary multiline code and
+// the original block range used by Jump, including omitted bytes.
+fn prepare_code(block: &mut Block) {
+    if let Kind::Code(lang) = &mut block.kind
+        && lang.len() > MAX_LINE_BYTES
+    {
+        *lang = OMITTED_LINE.into();
+    }
+    if matches!(block.kind, Kind::Code(_) | Kind::Metadata)
+        && block.text.len() > MAX_LINE_BYTES
+        && block.text.split('\n').any(|s| s.len() > MAX_LINE_BYTES)
+    {
+        block.text = block
+            .text
+            .split('\n')
+            .map(|s| {
+                if s.len() > MAX_LINE_BYTES {
+                    OMITTED_LINE
+                } else {
+                    s
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        // Spans are byte ranges in the previous display string.
+        block.spans.clear();
+    }
+}
+
+pub fn indent(b: &Block) -> f32 {
+    18. + 16. * b.depth.min(8) as f32
+}
+
+pub fn table_width(b: &Block) -> Pixels {
+    match &b.kind {
+        Kind::Table { cells, .. } => px(indent(b) + cells.len() as f32 * COLUMN + 17.),
+        _ => px(0.),
+    }
 }
 
 impl Preview {
@@ -75,6 +122,9 @@ impl Preview {
         Self {
             focus: cx.focus_handle(),
             list,
+            horizontal: ScrollHandle::default(),
+            code_width: px(0.),
+            table_width: px(0.),
             blocks: vec![],
             headings: vec![],
             revision: None,
@@ -90,6 +140,7 @@ impl Preview {
     }
 
     fn clear(&mut self) {
+        self.horizontal.set_offset(point(px(0.), px(0.)));
         self.blocks.clear();
         self.headings.clear();
         self.revision = None;
@@ -181,7 +232,9 @@ impl Editor {
                     let start = std::time::Instant::now();
                     let text = snapshot.text();
                     let blocks = if show {
-                        markdown::render::blocks(&text)
+                        let mut blocks = markdown::render::blocks(&text);
+                        blocks.iter_mut().for_each(prepare_code);
+                        blocks
                     } else {
                         vec![]
                     };
@@ -225,6 +278,9 @@ impl Editor {
                         .enumerate()
                         .filter_map(|(ix, b)| matches!(b.kind, Kind::Heading(_)).then_some(ix))
                         .collect();
+                    s.preview.code_width = px(0.);
+                    s.preview.table_width =
+                        blocks.iter().map(table_width).max().unwrap_or_default();
                     s.preview.list.reset(blocks.len());
                     s.preview.blocks = blocks;
                     s.preview.revision = Some(revision);
@@ -531,6 +587,20 @@ impl Paste {
 #[cfg(test)]
 mod tests {
     use super::{Document, Paste, Result};
+    #[test]
+    fn oversized_code_line_keeps_surrounding_lines_and_source_range() {
+        let lines = "normal line\n".repeat(6500);
+        let source = format!(
+            "~~~rs\n{lines}{}\nend\n~~~",
+            "x".repeat(super::MAX_LINE_BYTES + 1)
+        );
+        let mut b = super::markdown::render::blocks(&source).remove(0);
+        super::prepare_code(&mut b);
+        assert_eq!(&source[b.range], source);
+        assert_eq!(b.text, format!("{lines}{}\nend", super::OMITTED_LINE));
+        assert!(b.spans.is_empty());
+    }
+
     #[test]
     fn table_paste_preserves_surrounding_source_and_undo() -> Result<()> {
         let source = "前  \r\n\n対象\r\n\r\n後";

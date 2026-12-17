@@ -2,6 +2,14 @@
 
 Open a CSV or TSV file with **Ctrl+O**. To work with pasted text, use **Ctrl+Shift+P** and run `view.csv` or `view.tsv`. The [sample CSV](Home.md#try-a-cell-edit) includes a padded ID and a quoted comma.
 
+## Detect tables in text files
+
+When you open a `.txt` file or a file without an extension, nisaba checks for CSV or TSV data. When the columns line up, nisaba opens the source alongside the table. Detection leaves the filename and contents intact.
+
+The check uses up to 32 complete, nonblank records from the first 64 KiB of decoded text. It respects quoted fields and embedded line breaks. Single records, ambiguous separators and irregular data may open as plain text.
+
+Use **表示 → 文書形式** (View → Document format) to switch at any time. The command palette also accepts `view.text`, `view.csv` and `view.tsv`. Restored tabs keep their saved format. To run detection again, close the document in all windows and reopen it.
+
 ## Choose a view
 
 | Label | Use it to |
@@ -12,7 +20,7 @@ Open a CSV or TSV file with **Ctrl+O**. To work with pasted text, use **Ctrl+Shi
 
 The switch at the right of the toolbar changes the view within this tab. The split icon on the tab strip opens a [second source pane](Files-and-windows.md#compare-and-edit-documents). Each view uses the same text and undo history. In **分割**, drag the divider to give the table or source more room.
 
-In **分割** and **表**, a horizontal scrollbar appears below the table when the columns exceed the available width. Drag the thumb or click the track to move through columns without changing the selected cell. The headings move with the cells and the row numbers stay in place. The bar follows the table’s width as you resize the window.
+In **分割** and **表**, a horizontal scrollbar appears below the table when the columns exceed the available width. Drag the thumb or click the track to move through columns without changing the selected cell. The headings move with the cells and the row numbers stay in place. The bar follows the table’s width as you resize the window. The source pane and the cell editor each have a [horizontal scrollbar](Files-and-windows.md#horizontal-scrolling) for long lines.
 
 ## Change a value
 

@@ -278,9 +278,8 @@ impl SourceWindow {
         let focused = side.input.read(cx).focused(w);
         let percent = visible_percent(side, w, self.sidebar.read(cx).workspace.hide_toolbar);
         let ratio = relative(f32::from(percent) / 100.);
-        let row = |id: &'static str, active| {
+        let row = |active| {
             div()
-                .id(id)
                 .flex()
                 .flex_shrink_0()
                 .items_center()
@@ -289,7 +288,6 @@ impl SourceWindow {
                 .text_xs()
                 .bg(rgb(if active { 0xe9ecd9 } else { 0xf7f5ee }))
                 .text_color(rgb(0x586531))
-                .overflow_x_scroll()
         };
         let wrap = || {
             div()
@@ -303,9 +301,10 @@ impl SourceWindow {
             .flex_shrink_0()
             .when(side.below, |d| d.h(ratio).w_full())
             .when(!side.below, |d| d.w(ratio).h_full())
-            .child(
-                row("primary-bar", !focused)
-                    .child(div().flex_1().min_w_0().truncate().child("選択中のタブ"))
+            .child(scrollbar::strip(
+                "primary-bar",
+                row(!focused)
+                    .child(div().flex_grow_1().flex_shrink_0().child("選択中のタブ"))
                     .child(control("−", Command::View(Action::Resize(-10)), cx))
                     .child(
                         div()
@@ -321,7 +320,8 @@ impl SourceWindow {
                             .child(format!("{percent}%")),
                     )
                     .child(control("＋", Command::View(Action::Resize(10)), cx)),
-            )
+                34.,
+            ))
             .child(content);
         let divider = div()
             .id("window-divider")
@@ -340,14 +340,16 @@ impl SourceWindow {
                 ""
             }
         );
-        let mut second = wrap().flex_1().child(
-            row("secondary-bar", focused)
-                .child(div().flex_1().min_w_0().truncate().child(name))
+        let mut second = wrap().flex_1().child(scrollbar::strip(
+            "secondary-bar",
+            row(focused)
+                .child(div().flex_grow_1().flex_shrink_0().child(name))
                 .child(control("切替", Command::View(Action::Focus), cx))
                 .child(control("解除", Command::View(Action::Single), cx)),
-        );
+            34.,
+        ));
         if tab.file.is_streamed() {
-            let mut line = row("side-page", false);
+            let mut line = row(false);
             for (label, m) in pages::MOVES {
                 line = line.child(control(label, Command::SidePage(Some(m)), cx));
             }
@@ -362,11 +364,15 @@ impl SourceWindow {
                     cx,
                 ));
             }
-            second = second.child(line.child(if tab.has_more() {
-                tab.status()
-            } else {
-                peer.range_label()
-            }));
+            second = second.child(scrollbar::strip(
+                "side-page",
+                line.child(if tab.has_more() {
+                    tab.status()
+                } else {
+                    peer.range_label()
+                }),
+                34.,
+            ));
         }
         div()
             .flex()

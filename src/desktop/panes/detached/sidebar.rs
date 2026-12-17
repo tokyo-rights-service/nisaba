@@ -238,7 +238,6 @@ impl Host for Sidebar {
                         self.workspace.tree.remove(&path);
                         self.notice = "一覧から外しました。ファイルはそのままです".into();
                     }
-                    W::Resize(by) => self.workspace.resize(by),
                     W::Clear => {
                         self.clear(cx);
                         cx.emit(Event::FocusEditor);

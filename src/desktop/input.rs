@@ -1,6 +1,7 @@
 //! GPUI input probe. Parent views see committed text and UTF-8 byte positions.
 //! Only the platform boundary uses UTF-16; composition is local to this view.
 mod guides;
+mod horizontal;
 mod markup;
 mod mirror;
 pub use markup::Scrolled;
@@ -26,6 +27,7 @@ use gpui::{
 };
 use guides::Guides;
 pub use guides::Toggle;
+use horizontal::{Bar, Grab};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -224,6 +226,9 @@ impl Draft {
 struct Wraps {
     columns: std::collections::BTreeMap<usize, usize>,
     tabs: Tabs,
+    widest: usize,
+    // Single-line fields lay out the same bounded chunks side by side.
+    chunk_offsets: Vec<Pixels>,
 }
 
 fn push_line(rows: &mut Vec<Range<usize>>, wraps: &mut Wraps, text: &str, range: Range<usize>) {
@@ -262,6 +267,13 @@ fn lines(text: &str, tabs: Tabs) -> (Vec<Range<usize>>, Wraps) {
         }
     }
     push_line(&mut rows, &mut wraps, text, start..text.len());
+    // Seed the width estimate with a likely long row, even below the fold.
+    wraps.widest = rows
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, r)| r.len())
+        .unwrap()
+        .0;
     (rows, wraps)
 }
 
@@ -393,6 +405,7 @@ pub struct Input {
     visible: Vec<Line>,
     height: Pixels,
     scroll: Point<Pixels>,
+    thumb_grab: Grab,
     reveal: bool,
     dragging: Option<Drag>,
     space: Pixels,
@@ -421,6 +434,7 @@ impl Input {
             visible: Vec::new(),
             height: px(24.),
             scroll: Point::default(),
+            thumb_grab: Grab::default(),
             reveal: true,
             dragging: None,
             space: px(7.),
@@ -452,6 +466,7 @@ impl Input {
         }
         self.visible.clear();
         self.dragging = None;
+        self.thumb_grab.set(None);
         self.reveal = true;
         self.goal_x = None;
         self.record_goal = None;
@@ -567,6 +582,7 @@ impl Input {
         cx.notify();
     }
     fn invalidate(&mut self, cx: &mut Context<Self>) {
+        self.thumb_grab.set(None);
         self.matches.clear();
         self.measure(cx);
         (self.rows, self.wraps) = lines(&self.draft.text, self.wraps.tabs);
@@ -599,7 +615,13 @@ impl Input {
 
     fn point_to_byte(&self, pos: Point<Pixels>) -> Option<usize> {
         let first = self.visible.first()?;
-        let index = ((pos.y - first.origin.y) / self.height).floor().max(0.) as usize;
+        let index = if self.wraps.chunk_offsets.is_empty() {
+            ((pos.y - first.origin.y) / self.height).floor().max(0.) as usize
+        } else {
+            self.visible
+                .partition_point(|line| line.origin.x <= pos.x)
+                .saturating_sub(1)
+        };
         self.visible
             .get(index)
             .or_else(|| self.visible.last())
@@ -835,6 +857,15 @@ impl Input {
                     };
                     self.jump(target, mods.shift, w, cx);
                 }
+                "home" | "end" | "up" | "down" if self.single_line => {
+                    // Shaping chunks are not additional caret rows.
+                    let target = match key {
+                        "home" => 0,
+                        "end" => self.draft.text.len(),
+                        _ => self.draft.head,
+                    };
+                    self.jump(target, mods.shift, w, cx);
+                }
                 "home" | "end" => {
                     let line = &self.rows[self.cursor_row()];
                     self.jump(
@@ -883,37 +914,50 @@ impl Input {
         cx.stop_propagation();
     }
 
-    fn paint(&mut self, bounds: Bounds<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
-        let body = self.guides.body(bounds);
+    fn layout(&mut self, bounds: Bounds<Pixels>, w: &mut Window) -> Option<(Bar, gpui::Hitbox)> {
+        let mut body = self.guides.body(bounds);
         // Mouse and keyboard callbacks run outside GPUI's text style stack.
-        self.style = w.text_style();
+        let style = w.text_style();
+        if self.style != style {
+            self.wraps.chunk_offsets.clear();
+        }
+        self.style = style;
         self.space = Line::new(" ", 0..1, &self.wraps, &self.style, w)
             .shaped
             .width
             .max(px(1.));
-        self.body = Some(body);
-        w.with_content_mask(Some(ContentMask { bounds: body }), |w| {
-            self.paint_text(body, w, cx)
-        });
-        self.paint_guides(bounds, body, w, cx);
-    }
-
-    fn paint_text(&mut self, bounds: Bounds<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
         let height = w.line_height().max(px(1.));
         self.height = height;
+        let bar = if self.measure_chunks(w) {
+            self.layout_chunks(body, w)
+        } else {
+            self.layout_rows(body, w)
+        };
+        self.reveal = false;
+        if bar.is_none() {
+            self.thumb_grab.set(None);
+            if self.single_line {
+                body.origin.y += px(3.);
+            }
+        }
+        self.body = Some(body);
+        bar.map(|bar| {
+            let hitbox = w.insert_hitbox(bar.track, gpui::HitboxBehavior::BlockMouseExceptScroll);
+            (bar, hitbox)
+        })
+    }
+
+    fn layout_rows(&mut self, body: Bounds<Pixels>, w: &Window) -> Option<Bar> {
+        let height = self.height;
         let row = self.cursor_row();
-        let max_y = (height * self.rows.len() - bounds.size.height).max(px(0.));
+        let max_y = (height * self.rows.len() - body.size.height).max(px(0.));
         if self.reveal {
             let top = height * row;
-            self.scroll.y = self
-                .scroll
-                .y
-                .min(top)
-                .max(top + height - bounds.size.height);
+            self.scroll.y = self.scroll.y.min(top).max(top + height - body.size.height);
         }
         self.scroll.y = self.scroll.y.clamp(px(0.), max_y);
         let first = (self.scroll.y / height).floor() as usize;
-        let count = (bounds.size.height / height).ceil() as usize + 1;
+        let count = (body.size.height / height).ceil() as usize + 1;
         self.visible = self
             .rows
             .iter()
@@ -921,21 +965,20 @@ impl Input {
             .take(count)
             .map(|range| self.source_line(range.clone(), w))
             .collect();
-        let width = (bounds.size.width - px(3.)).max(px(1.));
-        if self.reveal
-            && let Some(line) = self.visible.get(row.saturating_sub(first))
-        {
-            let x = line.x(self.draft.head);
-            self.scroll.x = self.scroll.x.min(x).max(x - width);
-        }
-        self.reveal = false;
-        let max_x = self
+        let caret = self
             .visible
-            .iter()
-            .map(|line| line.shaped.width)
-            .max()
-            .unwrap_or_default();
-        self.scroll.x = self.scroll.x.clamp(px(0.), (max_x - width).max(px(0.)));
+            .get(row.saturating_sub(first))
+            .filter(|_| self.reveal)
+            .map(|line| line.x(self.draft.head));
+        let content = self.content_width(first, w);
+        Bar::layout(body, content, &mut self.scroll.x, caret)
+    }
+
+    fn paint_text(&mut self, bounds: Bounds<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
+        let height = self.height;
+        let first = self.visible.first().map_or(0, |l| {
+            self.rows.partition_point(|r| r.start < l.range.start)
+        });
         let primary = [multi::Span::new(self.draft.anchor, self.draft.head)];
         let spans = if self.composing() || self.draft.spans.is_empty() {
             &primary[..]
@@ -944,10 +987,7 @@ impl Input {
         };
         let caret = self.focus.is_focused(w);
         for (i, line) in self.visible.iter_mut().enumerate() {
-            line.origin = point(
-                bounds.left() - self.scroll.x,
-                bounds.top() + height * (i + first) - self.scroll.y,
-            );
+            line.origin = bounds.origin + self.wraps.row_origin(i + first, height) - self.scroll;
             let has_newline = self
                 .rows
                 .get(i + first + 1)
@@ -1036,6 +1076,7 @@ impl Input {
 impl Render for Input {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let input = cx.entity();
+        let layout = input.clone();
         let focus = self.focus.clone();
         div()
             .size_full()
@@ -1043,13 +1084,16 @@ impl Render for Input {
                 d.text_size(px(self.font_size as f32))
                     .when_some(self.family.clone(), |d, name| d.font_family(name))
             })
-            .p(px(if self.single_line {
-                4.
-            } else if self.guides.enabled() {
-                6.
-            } else {
-                14.
-            }))
+            // Reserve the bottom padding for the track. Its appearance never
+            // changes which rows are visible, even at the end of the document.
+            .when(self.single_line, |d| d.px(px(4.)).pt(px(1.)).pb(px(7.)))
+            .when(!self.single_line, |d| {
+                if self.guides.enabled() {
+                    d.p(px(6.)).pb(px(7.))
+                } else {
+                    d.p(px(14.))
+                }
+            })
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
             .on_key_down(cx.listener(Self::key))
@@ -1087,15 +1131,24 @@ impl Render for Input {
             }))
             .child(
                 canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, cx| {
+                    move |bounds, window, cx| layout.update(cx, |s, _| s.layout(bounds, window)),
+                    move |bounds, bar, window, cx| {
                         window.handle_input(
                             &focus,
                             ElementInputHandler::new(bounds, input.clone()),
                             cx,
                         );
-                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                            input.update(cx, |input, cx| input.paint(bounds, window, cx));
+                        input.update(cx, |s, cx| {
+                            let body = s.body.expect("prepaint established the viewport");
+                            window.with_content_mask(Some(ContentMask { bounds: body }), |w| {
+                                s.paint_text(body, w, cx)
+                            });
+                            window.with_content_mask(Some(ContentMask { bounds }), |w| {
+                                s.paint_guides(bounds, body, w, cx)
+                            });
+                            if let Some((bar, hitbox)) = bar {
+                                bar.paint(hitbox, s.thumb_grab.clone(), window, cx);
+                            }
                         });
                     },
                 )
@@ -1255,7 +1308,10 @@ impl EntityInputHandler for Input {
             return Some(line.bounds(span, self.height));
         }
         // The native IME may ask for its candidate location before repaint.
-        let bounds = self.guides.body(bounds);
+        let bounds = self.body.unwrap_or_else(|| self.guides.body(bounds));
+        if self.measure_chunks(w) {
+            self.chunk_bar(bounds, w);
+        }
         let mut line = Line::new(
             &self.draft.text,
             self.rows[row].clone(),
@@ -1263,10 +1319,7 @@ impl EntityInputHandler for Input {
             &self.style,
             w,
         );
-        line.origin = point(
-            bounds.left() - self.scroll.x,
-            bounds.top() + self.height * row - self.scroll.y,
-        );
+        line.origin = bounds.origin + self.wraps.row_origin(row, self.height) - self.scroll;
         Some(line.bounds(span, self.height))
     }
 

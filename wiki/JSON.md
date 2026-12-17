@@ -14,6 +14,8 @@ Try pasting this document into a new note, then run `view.json` in the command p
 
 Select `price` in the tree, press **Enter**, replace its contents with `2.50` and press **Ctrl+Enter**. Check the source. The ID should still be the string `"00123"`. To edit just the ID, keep the quotes around the new string. Press **Ctrl+Z** to undo each change.
 
+Use the horizontal scrollbar to inspect long keys and values. For a key or scalar over 16 KiB, click its abbreviated label to select the original token in the source. Copying a path still gives you the complete path.
+
 ## Diagnose input
 
 JSONC preserves comments and warns about trailing commas. JSONL and NDJSON keep one record per physical line. Use 該当箇所へ to jump to a diagnostic. You can edit valid records while another line contains an error. Fix errors before compacting the whole file. Multiline formatting is disabled in these two modes.

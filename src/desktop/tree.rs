@@ -46,11 +46,18 @@ pub enum Action {
 pub fn scalar(kind: Kind) -> bool {
     !matches!(kind, Kind::Object | Kind::Array)
 }
+pub const MAX_LABEL_BYTES: usize = 16 * 1024;
+
 pub fn label(n: &Node, mode: Mode) -> String {
-    if mode.dialect().is_some_and(Dialect::lines) {
-        format!("{} 行　{}", n.line, n.path)
+    let path = if n.path.len() > MAX_LABEL_BYTES {
+        "長いパスを省略（パスをコピーで全文を取得）"
     } else {
-        n.path.clone()
+        &n.path
+    };
+    if mode.dialect().is_some_and(Dialect::lines) {
+        format!("{} 行　{}", n.line, path)
+    } else {
+        path.to_owned()
     }
 }
 
@@ -77,6 +84,8 @@ impl Tree {
 pub struct Outline {
     pub data: Analysis,
     pub rows: Vec<usize>,
+    // Intrinsic widths of the virtualized key and value columns, in pixels.
+    pub columns: [Pixels; 2],
     pub current: Option<usize>,
     pub issue: usize,
     pub counts: Vec<usize>,
@@ -88,6 +97,8 @@ fn start(n: &Node) -> usize {
 }
 
 impl Outline {
+    const MIN_COLUMNS: [Pixels; 2] = [px(62.), px(46.)];
+
     fn new(data: Analysis) -> Self {
         let mut parents = Vec::with_capacity(data.nodes.len());
         let mut counts = vec![0; data.nodes.len()];
@@ -107,6 +118,7 @@ impl Outline {
             parents,
             counts,
             rows: vec![],
+            columns: Self::MIN_COLUMNS,
             issue,
             current: None,
         }
@@ -114,6 +126,7 @@ impl Outline {
 
     fn rebuild(&mut self, folded: &BTreeSet<usize>) {
         self.rows.clear();
+        self.columns = Self::MIN_COLUMNS;
         let mut ix = 0;
         while let Some(n) = self.data.nodes.get(ix) {
             self.rows.push(ix);
@@ -306,7 +319,7 @@ impl Editor {
         let Some(n) = index.data.nodes.get(ix) else {
             return;
         };
-        let range = n.range.clone();
+        let range = op.source_range(n);
         if op == Pick::Fold && n.end > ix + 1 {
             let folded = &mut self.tabs[self.active].tree.folded;
             if !folded.remove(&ix) {
@@ -320,7 +333,14 @@ impl Editor {
         self.remember_selection(cx);
         self.follow_json(self.tab().selection);
         self.schedule(cx);
-        if op == Pick::Edit {
+        if matches!(op, Pick::KeySource | Pick::ValueSource) {
+            if self.tree_only() {
+                self.tab_mut().tree.layout = Layout::Split;
+                self.schedule(cx);
+            }
+            self.input.update(cx, |i, cx| i.focus(w, cx));
+            cx.notify();
+        } else if op == Pick::Edit {
             self.dispatch(Command::Json(Action::Edit), w, cx);
         } else {
             self.tree.focus.focus(w, cx);
@@ -403,6 +423,19 @@ pub enum Pick {
     Select,
     Fold,
     Edit,
+    KeySource,
+    ValueSource,
+}
+
+impl Pick {
+    fn source_range(self, node: &Node) -> Range<usize> {
+        if self == Self::KeySource
+            && let Some(range) = &node.key_range
+        {
+            return range.clone();
+        }
+        node.range.clone()
+    }
 }
 
 #[cfg(test)]
@@ -444,6 +477,33 @@ mod tests {
             Some(854)
         );
         assert_eq!(index.parents[854], Some(852));
+    }
+
+    #[test]
+    fn oversized_labels_still_target_the_complete_original_token() {
+        let name = "麦".repeat(super::MAX_LABEL_BYTES);
+        let text = format!(r#"{{"{name}":"{name}!"}}"#);
+        let analysis = json::analyze(&text, Dialect::Json);
+        let node = &analysis.nodes[1];
+        assert!(super::label(node, Mode::Json).contains("省略"));
+        assert!(node.path.contains(&name));
+        assert_eq!(
+            &text[super::Pick::KeySource.source_range(node)],
+            format!(r#""{name}""#)
+        );
+        assert_eq!(
+            &text[super::Pick::ValueSource.source_range(node)],
+            format!(r#""{name}!""#)
+        );
+    }
+
+    #[test]
+    fn folding_resets_cached_column_widths() {
+        let mut index = Outline::new(json::analyze(r#"{"child":1}"#, Dialect::Json));
+        index.columns = [super::px(900.); 2];
+        index.rebuild(&BTreeSet::from([0]));
+        assert_eq!(index.rows, [0]);
+        assert_eq!(index.columns, Outline::MIN_COLUMNS);
     }
 
     #[test]

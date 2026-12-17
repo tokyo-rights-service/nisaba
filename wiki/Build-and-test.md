@@ -41,9 +41,13 @@ Use `NISABA_TEST_WINDOW_RECOVERY_ONLY=1 sh tests/xvfb.sh` to check repeated cras
 
 For the two-window menu checks, run `NISABA_TEST_MENU_ONLY=1 sh tests/xvfb.sh`. Run `NISABA_TEST_DISPLAY_ONLY=1 sh tests/xvfb.sh` separately for the screen layout tests. The [Windows multi-window test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-panes.ps1) accepts `-CheckDisplay` for the placement tests.
 
+Run `NISABA_TEST_DETECT_ONLY=1 sh tests/xvfb.sh` to check CSV and TSV detection, cell editing, streaming and restoring a manual format choice.
+
+Run `NISABA_TEST_SCROLL_ONLY=1 sh tests/xvfb.sh` to check the visible thumb, dragging, track clicks, independent panes and hiding the bar after an edit.
+
 Run `NISABA_TEST_RESIZE_ONLY=1 sh tests/xvfb.sh` to check independent pane widths, restored split ratios and editing the last column of a wide table. Run `NISABA_TEST_TAB_CLOSE_ONLY=1 sh tests/xvfb.sh` to check closing a background tab, canceling a discard and keeping unsaved notes when a window closes.
 
-The development builds for preview 2 passed startup and shutdown checks on a Windows ARM64 PC. The x64 build ran under emulation. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
+The preview 3 development builds passed startup and session restoration checks on a Windows ARM64 PC. The x64 build ran under emulation. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
 
 ## Windows desktop builds from WSL
 
@@ -62,7 +66,7 @@ cp target/windows/aarch64-pc-windows-gnullvm/debug/nisaba.exe builds/nisaba-wind
 cp target/windows/x86_64-pc-windows-gnullvm/debug/nisaba.exe builds/nisaba-windows-x64-dev.exe
 ```
 
-Run [the startup test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-startup.ps1) in Windows PowerShell on a Windows ARM64 machine with x64 emulation. It uses isolated directories under the Windows temporary directory. It opens a synthetic folder and file, checks the window, closes the app, relaunches without arguments, and verifies the journal after both runs.
+Run [the startup test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-startup.ps1) in Windows PowerShell on a Windows ARM64 machine with x64 emulation. It uses isolated directories under the Windows temporary directory. It opens a synthetic folder and three text files, checks the window, closes the app, relaunches without arguments and verifies the text, CSV and TSV modes in the journal after both runs.
 
 ## Package Windows installers
 
@@ -72,11 +76,19 @@ With the WSL environment above, the Rust documentation component (including COPY
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/nisaba"
 bash packaging/windows/package.sh arm64
 bash packaging/windows/package.sh x64
-cd builds/0.1.0-preview.2
+cd builds/0.1.0-preview.3
 cat *.exe.sha256 > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
 Review the [artwork terms](https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md) before distributing a build. The software and the brand artwork have separate terms.
+
+## Publish a release
+
+For every release, including previews, update the [official download page](https://nisaba.rights.tokyo/) in the same release operation.
+
+1. Prepare the version label, installer links for each CPU, release notes and SHA256SUMS in `site/index.html`, `site/en.html`, `site/zh-CN.html` and `site/ko.html`. Link directly to the new tag and its assets. Keep preview and stable downloads separate.
+2. Publish the release assets on GitHub. As soon as they are available, deploy the updated site.
+3. Check the live links in all four languages. Download each distinct installer from those links and verify its SHA-256 against the release checksums. If a link fails, fix the deployment or restore the previous working download links.
 
 [Guide home](Home.md) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Source](https://github.com/tokyo-rights-service/nisaba)

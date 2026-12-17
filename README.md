@@ -8,22 +8,22 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## Windows preview
 
-[Version 0.1.0-preview.2](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.2) has a **Japanese interface**. The [English guide](wiki/Home.md) explains the menu labels and shortcuts.
+[Version 0.1.0-preview.3](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.3) has a **Japanese interface**. The [English guide](wiki/Home.md) explains the menu labels and shortcuts.
 
 | Computer | Installer |
 | --- | --- |
-| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.2/nisaba-0.1.0-preview.2-windows-x64-setup.exe) |
-| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.2/nisaba-0.1.0-preview.2-windows-arm64-setup.exe) |
+| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.3/nisaba-0.1.0-preview.3-windows-x64-setup.exe) |
+| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.3/nisaba-0.1.0-preview.3-windows-arm64-setup.exe) |
 
-Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.2/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
+Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.3/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
 
 **Try the preview with disposable copies of non-sensitive files.** Saving can overwrite the original. Keep backups and avoid simultaneous writes from another program. Experimental [session recovery](wiki/Recovery.md) stores unsaved text and paths locally in plain text by default. Saved macros can also contain text you typed or pasted.
 
-## New in preview 2
+## New in preview 3
 
-- Drag the right edge of the folder sidebar or the divider between your source and a table, Markdown preview or JSON tree. Each window keeps its own layout.
-- Click **×** on a [tab](wiki/Files-and-windows.md#folders-and-tabs) to close it, even when another tab is active.
-- Drag the horizontal scrollbar below a wide [CSV or TSV table](wiki/CSV-and-TSV.md#choose-a-view) to reach columns off screen. This preview adds the bar to tables only.
+- Open a `.txt` file or a file without an extension. If nisaba [detects CSV or TSV](wiki/CSV-and-TSV.md#detect-tables-in-text-files), the table opens alongside the source. You can change the format under **表示 → 文書形式**.
+- [Scroll horizontally](wiki/Files-and-windows.md#horizontal-scrolling) through long lines, wide Markdown tables, JSON trees, tabs and search results. Each pane scrolls independently in both the main window and separate windows.
+- [Drag the right edge of the folder sidebar](wiki/Files-and-windows.md#folders-and-tabs) to resize it. This replaces the − and ＋ buttons at the bottom of the sidebar.
 
 ## Try a cell edit
 

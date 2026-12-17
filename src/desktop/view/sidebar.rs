@@ -106,18 +106,7 @@ fn control<T: Host>(
         .cursor_pointer()
         .hover(|s| s.bg(rgb(HAIR)))
         .tooltip(move |_, cx| chrome::tip(hint.clone(), cx))
-        .on_click(cx.listener(move |s, _, w, cx| {
-            let mut action = request.clone();
-            if let Request::Work(W::Resize(by)) = &mut action {
-                let current = s.tree().width;
-                let available = f32::from(w.viewport_size().width) - s.min_content();
-                *by = width_delta(current, f32::from(current) + f32::from(*by), available);
-                if *by == 0 {
-                    return;
-                }
-            }
-            s.handle_tree(action, w, cx)
-        }))
+        .on_click(cx.listener(move |s, _, w, cx| s.handle_tree(request.clone(), w, cx)))
         .child(icon(glyph, 15., color))
 }
 
@@ -155,8 +144,8 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
         .gap_1()
         .items_center()
         .h_full()
-        .flex_1()
-        .min_w_0()
+        .flex_grow_1()
+        .flex_shrink_0()
         .cursor_pointer()
         .tooltip(move |_, cx| chrome::tip(full_name.clone(), cx))
         .on_click(cx.listener(move |s, _, w, cx| s.handle_tree(Work(open.clone()), w, cx)))
@@ -172,7 +161,7 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
             ))
         }))
         .child(icon(glyph, 15., color))
-        .child(div().min_w_0().truncate().child(workspace::name(path)));
+        .child(div().flex_shrink_0().child(workspace::name(path)));
 
     let action = |id: &'static str, glyph, hint: &'static str, request, color, always: bool| {
         control(cx, (id, index), glyph, hint, request, color)
@@ -184,7 +173,7 @@ fn row<T: Host>(host: &T, index: usize, cx: &Context<T>) -> Div {
     div()
         .flex()
         .items_center()
-        .w(px(tree.width as f32 - 1.))
+        .w_full()
         .px(px(5.))
         .h(px(workspace::ROW_HEIGHT))
         .child(
@@ -337,10 +326,7 @@ pub(crate) fn panel<T: Host>(
                         .flex()
                         .justify_center()
                         .when(!neutral, |d| d.child(icon("wheat", 22., 0x98784e))),
-                )
-                .child("表示幅")
-                .child(tool("minus", "フォルダ欄を狭める", W::Resize(-24)))
-                .child(tool("plus", "フォルダ欄を広げる", W::Resize(24))),
+                ),
         );
     let mut pane = div()
         .id("folder-pane")
@@ -372,7 +358,7 @@ pub(crate) fn panel<T: Host>(
         );
     } else {
         pane = pane.child(
-            uniform_list(
+            aux_list::rows(
                 "folders",
                 tree.rows.len(),
                 cx.processor(|s, range: Range<usize>, _, cx| {
@@ -380,9 +366,7 @@ pub(crate) fn panel<T: Host>(
                 }),
             )
             .track_scroll(&tree.scroll)
-            .on_scroll(cx.listener(|s, _, _, cx| s.layout_changed(cx)))
-            .flex_1()
-            .min_h_0(),
+            .on_scroll(cx.listener(|s, _, _, cx| s.layout_changed(cx))),
         );
     }
     pane.child(footer).child(

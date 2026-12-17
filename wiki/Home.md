@@ -1,12 +1,14 @@
 # nisaba user guide
 
-nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. This guide covers [Windows preview 0.1.0-preview.2](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.2). Start with [installation and checksum verification](Installation.md).
+nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. This guide covers [Windows preview 0.1.0-preview.3](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.3). Start with [installation and checksum verification](Installation.md).
 
 **Use copies of trusted, non-sensitive files.** The editor can overwrite files. [Recovery](Recovery.md) can store unsaved text and paths locally in plain text. The preview uses unsigned installers and manual updates.
 
-## New in preview 2
+## New in preview 3
 
-[Drag a divider](Files-and-windows.md#compare-and-edit-documents) to give more space to the folder sidebar, source or structured view. Click the **×** on any [tab](Files-and-windows.md#folders-and-tabs) to close it. Wide [CSV and TSV tables](CSV-and-TSV.md#choose-a-view) now have a horizontal scrollbar. These controls work in both the main window and separate windows.
+- [Open a text file as a table](CSV-and-TSV.md#detect-tables-in-text-files). nisaba detects CSV and TSV data in `.txt` files and files without an extension.
+- [Scroll a pane horizontally](Files-and-windows.md#horizontal-scrolling). Drag the bar under long lines, Markdown tables, JSON trees, tab strips or search results. Other panes stay in place.
+- [Resize the folder sidebar](Files-and-windows.md#folders-and-tabs) by dragging its right edge. The width buttons at the bottom are gone.
 
 ## Read the Japanese interface
 

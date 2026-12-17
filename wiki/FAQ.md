@@ -8,6 +8,10 @@ This preview uses Japanese labels. For an English way to find commands, press **
 
 Finish the active cell or JSON edit. **Ctrl+Enter** applies it and **Escape** cancels it. Check for a pending dialog in another window. For a [large file](Large-files.md), wait for loading to finish. If the original has changed outside nisaba, keep that version and save your edits to a new file. Check the encoding if a character cannot be represented. See [safe saving](Files-and-windows.md#save-a-copy-safely).
 
+## Why did a text file open as a table?
+
+nisaba [checks for CSV or TSV](CSV-and-TSV.md#detect-tables-in-text-files) when opening a `.txt` file or a file without an extension. If you want plain text, press **Ctrl+Shift+P** and run `view.text`. Restored tabs keep your choice. Switching views leaves the file contents unchanged.
+
 ## Why do some columns or records look wrong?
 
 Check the selected format. CSV uses commas and TSV uses tabs. A quoted field can contain a separator or span several lines. Check the source around the first unexpected row and review the [simple delimiter option](CSV-and-TSV.md#handle-missing-columns-and-irregular-rows). A shaded slash marks a field missing from a short row. Large files show complete records within the current block.

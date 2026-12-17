@@ -142,7 +142,7 @@ impl Editor {
                 } else {
                     let default = State::default();
                     area = area.child(
-                        uniform_list(
+                        aux_list::rows(
                             "preferences-items",
                             count,
                             cx.processor(move |s, range: Range<usize>, _, cx| {
@@ -155,8 +155,8 @@ impl Editor {
                                         let label = f.label(&value);
                                         let control = row()
                                             .id(("pref-value", i))
-                                            .flex_1()
-                                            .min_w_0()
+                                            .flex_grow_1()
+                                            .flex_shrink_0()
                                             .cursor_pointer()
                                             .on_click(cx.listener(move |s, _, w, cx| {
                                                 s.dispatch(action(A::Pick(i)), w, cx)
@@ -166,15 +166,14 @@ impl Editor {
                                                     .flex()
                                                     .flex_col()
                                                     .gap_1()
-                                                    .flex_1()
-                                                    .min_w_0()
+                                                    .flex_grow_1()
+                                                    .flex_shrink_0()
                                                     .child(
                                                         div()
-                                                            .truncate()
                                                             .font_weight(FontWeight::SEMIBOLD)
                                                             .child(f.title),
                                                     )
-                                                    .child(small(f.hint).truncate()),
+                                                    .child(small(f.hint)),
                                             )
                                             .child(
                                                 row()
@@ -184,12 +183,10 @@ impl Editor {
                                                     .bg(rgb(PAPER))
                                                     .px_2()
                                                     .py_1()
-                                                    .max_w(px(if wide { 175. } else { 112. }))
+                                                    .flex_shrink_0()
                                                     .hover(|d| d.bg(rgb(0xffefcb)))
                                                     .child(
                                                         div()
-                                                            .min_w_0()
-                                                            .truncate()
                                                             .text_color(rgb(if changed {
                                                                 BROWN
                                                             } else {
@@ -225,9 +222,8 @@ impl Editor {
                                     .collect::<Vec<_>>()
                             }),
                         )
-                        .track_scroll(&p.scroll)
-                        .w_full()
-                        .h(height),
+                        .h(height)
+                        .track_scroll(&p.scroll),
                     );
                 }
                 let mut extra = row().flex_wrap().text_xs().text_color(rgb(OLIVE));
@@ -253,7 +249,17 @@ impl Editor {
                                 A::SeerePath(true),
                                 self.input.read(cx).settings().options.seere_path.is_none(),
                             ))
-                            .child(small(self.seere_label(cx)).truncate().min_w_0().flex_1()),
+                            .child(
+                                scrollbar::horizontal(
+                                    "seere-path",
+                                    small(self.seere_label(cx))
+                                        .whitespace_nowrap()
+                                        .flex_shrink_0(),
+                                )
+                                .min_w(px(100.))
+                                .flex_1()
+                                .h(px(26.)),
+                            ),
                         _ => extra,
                     };
                 }
@@ -279,7 +285,7 @@ impl Editor {
                     .clamp(px(72.), px(360.))
                     .min(px(choices.len() as f32 * 36.));
                 card = card.child(small(FIELDS[i].hint)).child(
-                    uniform_list(
+                    aux_list::rows(
                         "pref-choice",
                         choices.len(),
                         cx.processor(move |s, range: Range<usize>, _, cx| {
@@ -298,7 +304,12 @@ impl Editor {
                                                 d.bg(rgb(0xe4ebd2))
                                             })
                                             .hover(|d| d.bg(rgb(0xffefcb)))
-                                            .child(div().flex_1().truncate().child(label.clone()))
+                                            .child(
+                                                div()
+                                                    .flex_grow_1()
+                                                    .flex_shrink_0()
+                                                    .child(label.clone()),
+                                            )
                                             .when(*v == current, |d| d.child(small("現在の値")))
                                             .on_click(cx.listener(move |s, _, w, cx| {
                                                 s.dispatch(action(A::Choose(n)), w, cx)
@@ -308,7 +319,6 @@ impl Editor {
                                 .collect::<Vec<_>>()
                         }),
                     )
-                    .w_full()
                     .h(h)
                     .track_scroll(&p.scroll),
                 );
@@ -374,7 +384,7 @@ impl Editor {
                     );
                     if !plan.changes.is_empty() {
                         card = card.child(
-                            uniform_list(
+                            aux_list::rows(
                                 "pref-changes",
                                 plan.changes.len(),
                                 cx.processor(|s, range: Range<usize>, _, _| {
@@ -390,22 +400,16 @@ impl Editor {
                                                     .bg(rgb(OAT))
                                                     .child(
                                                         div()
-                                                            .min_w_0()
-                                                            .flex_1()
-                                                            .truncate()
+                                                            .flex_grow_1()
+                                                            .flex_shrink_0()
                                                             .child(name.clone()),
                                                     )
-                                                    .child(
-                                                        small(old.clone())
-                                                            .max_w(px(175.))
-                                                            .truncate(),
-                                                    )
+                                                    .child(small(old.clone()).flex_shrink_0())
                                                     .child("→")
                                                     .child(
                                                         div()
                                                             .text_color(rgb(OLIVE))
-                                                            .max_w(px(195.))
-                                                            .truncate()
+                                                            .flex_shrink_0()
                                                             .child(new.clone()),
                                                     ),
                                             )
@@ -413,8 +417,7 @@ impl Editor {
                                         .collect::<Vec<_>>()
                                 }),
                             )
-                            .h(px(34. * plan.changes.len().min(8) as f32))
-                            .w_full(),
+                            .h(px(34. * plan.changes.len().min(8) as f32)),
                         );
                     }
                 }

@@ -21,6 +21,8 @@ Use the formatting bar or search for markdown in the command palette. Ctrl+Shift
 
 ## Preview limits
 
-The preview never fetches images, opens links or executes HTML. It shows up to 20,000 blocks and eight columns per table. The source keeps all columns. Documents over 2 MiB and repeated slow parses switch to manual updates. Choose 更新 to refresh or 自動に戻す to resume automatic updates. Editing existing Markdown tables in a grid is still in development.
+Scroll horizontally to read wide tables, code and outline entries. Individual code lines, table cells and outline entries over 64 KiB may show a shortened preview. Open the corresponding source to read the full text.
+
+The preview never fetches images, opens links or executes HTML. It shows up to 20,000 blocks. Documents over 2 MiB and repeated slow parses switch to manual updates. Choose 更新 to refresh or 自動に戻す to resume automatic updates. Editing existing Markdown tables in a grid is still in development.
 
 [Guide home](Home.md) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Source](https://github.com/tokyo-rights-service/nisaba)

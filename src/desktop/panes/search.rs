@@ -84,7 +84,7 @@ impl Editor {
             self.workspace.opened(path);
             self.retry.retain(|p| p != path);
         }
-        let mode = Mode::for_path(path);
+        let mode = Mode::for_open(path, &file);
         let mut tab = Tab::opened(file, mode);
         tab.views.hidden = detached;
         self.tabs.push(tab);
