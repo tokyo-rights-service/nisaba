@@ -2,7 +2,7 @@
 
 A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a table, tick a Markdown task or change a JSON value and see the change in the source. All views of a document share one undo history.
 
-[Product site](https://nisaba.rights.tokyo/en) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Wiki and user guide](https://github.com/tokyo-rights-service/nisaba/wiki)
+[Product site](https://nisaba-4v3.pages.dev/en) · [Releases](https://github.com/tokyo-rights-service/nisaba/releases) · [Wiki and user guide](https://github.com/tokyo-rights-service/nisaba/wiki)
 
 ![nisaba showing a Japanese bakery's production plan in a TSV table](site/screens/standard-menu.png)
 
@@ -24,7 +24,7 @@ Both installers are **unsigned**. Windows may warn about an unknown publisher or
 1. Download [bakery.tsv](site/examples/bakery.tsv) with GitHub's **Download raw file** button. Open the copy with **Ctrl+O**. If prompted, choose UTF-8.
 2. Select **分割** (split) to show the source and table together. In the row for くるみの丸パン (walnut rolls), double-click the quantity **24** in the second column.
 3. Replace it with **28** and press **Ctrl+Enter** to apply. Check the same row in the source. **Ctrl+Z** restores the previous quantity.
-4. Follow the [illustrated guide](https://nisaba.rights.tokyo/guide-en) to explore the walnut roll recipe as [Markdown](site/examples/recipe.md) or [JSON](site/examples/bread.json). Each sample is an independent file.
+4. Follow the [illustrated guide](https://nisaba-4v3.pages.dev/guide-en) to explore the walnut roll recipe as [Markdown](site/examples/recipe.md) or [JSON](site/examples/bread.json). Each sample is an independent file.
 
 Open the command palette with **Ctrl+Shift+P**. Search for an English command ID such as `view.csv`, `json.format` or `app.preferences`. Hover over toolbar icons to see their names and current shortcuts.
 
