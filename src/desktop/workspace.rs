@@ -1,6 +1,6 @@
 //! The tree belongs to the window. Switching documents never changes its
 //! expansion, filter or scroll position. Only Reveal follows the current tab.
-use super::{Editor, Tab, folders};
+use super::{Confirm, Editor, Revision, Tab, folders};
 use anyhow::{Context as _, Result, ensure};
 use gpui::{
     AppContext, ClipboardItem, Context, ScrollHandle, ScrollStrategy, UniformListScrollHandle, px,
@@ -254,6 +254,20 @@ fn reorder(tabs: &mut [Tab], active: &mut usize, from: usize, to: usize) -> Resu
     Ok(())
 }
 
+// Loading can change a revision between painting a label and clicking it.
+// Match its document, then bind a discard to the exact version prompted.
+fn close_target(tabs: &[Tab], revision: Revision, discard: bool) -> Result<usize> {
+    let at = tabs
+        .iter()
+        .position(|t| !t.views.hidden && t.file.document().same_document(revision))
+        .context("タブが変更されました。もう一度確認してください")?;
+    ensure!(
+        !discard || tabs[at].file.document().revision() == revision,
+        "内容が変わりました。もう一度確認してください"
+    );
+    Ok(at)
+}
+
 fn pin(tabs: &mut [Tab], active: &mut usize) {
     let old = *active;
     let pinned = !tabs[old].pinned;
@@ -303,16 +317,37 @@ impl Editor {
         self.workspace.refresh(|s| &mut s.workspace, cx);
     }
 
-    pub fn close_remembered(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        // Remember the path only. Discarded edits and new notes cannot be reopened.
-        let path = self.tab().file.path().map(Path::to_path_buf);
-        if self.has_window(self.active) {
-            if self.tab().pinned {
-                pin(&mut self.tabs, &mut self.active);
+    pub fn close_remembered(
+        &mut self,
+        revision: Revision,
+        discard: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let mut at = close_target(&self.tabs, revision, discard)?;
+        let tab = &self.tabs[at];
+        let shared = self.has_window(at);
+        if !shared {
+            ensure!(!tab.loading.saving, "保存完了後に閉じてください");
+            if tab.file.document().dirty() && !discard {
+                self.confirm = Some(Confirm::Tab(tab.file.document().revision()));
+                return Ok(());
             }
-            self.hide_main_tab(cx)?;
+        }
+        // Remember the path only. Discarded edits and new notes cannot be reopened.
+        let path = tab.file.path().map(Path::to_path_buf);
+        if shared {
+            if tab.pinned {
+                let active = self.doc().revision();
+                pin(&mut self.tabs, &mut at);
+                self.active = self
+                    .tabs
+                    .iter()
+                    .position(|t| t.file.document().same_document(active))
+                    .unwrap();
+            }
+            self.hide_main_tab(at, cx);
         } else {
-            self.close_tab(cx)?;
+            self.close_tab(at, cx)?;
         }
         if let Some(path) = path {
             self.workspace.closed.retain(|p| p != &path);
@@ -439,6 +474,22 @@ mod tests {
             "A / 原稿 / 本文.md"
         );
         assert_eq!(tab_label(file, [file].into_iter()), "本文.md");
+    }
+
+    #[test]
+    fn tab_close_follows_identity_but_discard_requires_the_exact_revision() -> Result<()> {
+        let mut tabs = [Tab::blank(), Tab::blank()];
+        let label = tabs[0].file.document().revision();
+        tabs.swap(0, 1);
+        tabs[1].file.document_mut().replace(0..0, "未保存")?;
+        assert_eq!(close_target(&tabs, label, false)?, 1);
+        assert!(close_target(&tabs, label, true).is_err());
+        let confirmed = tabs[1].file.document().revision();
+        assert_eq!(close_target(&tabs, confirmed, true)?, 1);
+        tabs[1].views.hidden = true;
+        assert!(close_target(&tabs, confirmed, true).is_err());
+        assert!(close_target(&tabs, label, false).is_err());
+        Ok(())
     }
 
     #[test]

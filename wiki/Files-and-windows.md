@@ -25,12 +25,15 @@ Open folders with Ctrl+Shift+O, drop files and folders into the window, or pass 
 
 - Expand folders to load one level at a time. 絞込 filters filenames in expanded folders. Escape clears the filter and returns to the document. The target icon reveals the active file. The refresh icon updates the listing.
 - Click … on a row to create a file or folder, rename an item, duplicate the saved file, copy its full path, open its containing folder or move it to the trash. Press Escape to cancel. Close all tabs under an item before trashing it. On Linux, opening a folder uses `xdg-open` and trash requires `gio` and a supported volume. If trash is unavailable, the editor stops and reports the error.
-- Use the star to add a folder to favorites. The × on a root removes it from the sidebar and leaves its files intact. Use − and ＋ at the bottom to adjust the width.
+- Use the star to add a folder to favorites. The × on a root removes it from the sidebar and leaves its files intact. Drag the sidebar’s right edge or use − and ＋ at the bottom to adjust its width.
 - Ctrl+P pins or unpins the active tab. Drag tabs to reorder within the pinned or unpinned group. Ctrl+Tab and Ctrl+Shift+Tab switch tabs. Ctrl+Shift+T reopens a closed file from disk during the current run. Discarded edits and untitled notes stay closed.
+- Click **×** on a tab label to close that tab, including a pinned or background tab. If a discard prompt appears, check the filename before confirming. Choose **戻る** to cancel and keep editing where you left off.
 
 ## Compare and edit documents
 
 Use ウィンドウ (Window) in the menu bar or the split icon at the right of the tabs. Ctrl+Shift+J splits the editor side by side and Ctrl+Shift+K stacks the panes. Drag the divider to resize them. Click the percentage to return to an even split. Switch tabs in the main pane to compare two documents. F8 switches panes and Ctrl+Shift+U removes the split.
+
+Inside a tab, select **分割** (split) to show the source beside a CSV or TSV table, Markdown preview or JSON tree. Drag the line between the two views. This divider moves independently of the divider between documents.
 
 Ctrl+Shift+N opens another window at the current position, including for streamed documents. Choose 新規メモを別窓で開く to start a new note. Each window has its own folder tree, favorites, tab order, pins and recently closed files. A new window starts with the originating window's folder layout. Use Ctrl+N or Ctrl+O to add tabs locally. In a separate window, F8 switches between split panes. With a single pane, F8 opens the current document in the main window. The ウィンドウ → 主画面へ command always takes you there.
 

@@ -41,7 +41,9 @@ Use `NISABA_TEST_WINDOW_RECOVERY_ONLY=1 sh tests/xvfb.sh` to check repeated cras
 
 For the two-window menu checks, run `NISABA_TEST_MENU_ONLY=1 sh tests/xvfb.sh`. Run `NISABA_TEST_DISPLAY_ONLY=1 sh tests/xvfb.sh` separately for the screen layout tests. The [Windows multi-window test](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-panes.ps1) accepts `-CheckDisplay` for the placement tests.
 
-The Windows preview executables passed startup and shutdown checks on a Windows ARM64 PC. The x64 build ran under emulation. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
+Run `NISABA_TEST_RESIZE_ONLY=1 sh tests/xvfb.sh` to check independent pane widths, restored split ratios and editing the last column of a wide table. Run `NISABA_TEST_TAB_CLOSE_ONLY=1 sh tests/xvfb.sh` to check closing a background tab, canceling a discard and keeping unsaved notes when a window closes.
+
+The development builds for preview 2 passed startup and shutdown checks on a Windows ARM64 PC. The x64 build ran under emulation. Native x64 hardware, macOS and IME testing remain pending. [seere integration](Using-seere.md) requires a compatible viewer for two-way transfers.
 
 ## Windows desktop builds from WSL
 
@@ -70,7 +72,7 @@ With the WSL environment above, the Rust documentation component (including COPY
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/nisaba"
 bash packaging/windows/package.sh arm64
 bash packaging/windows/package.sh x64
-cd builds/0.1.0-preview.1
+cd builds/0.1.0-preview.2
 cat *.exe.sha256 > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```

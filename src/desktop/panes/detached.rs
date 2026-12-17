@@ -98,7 +98,7 @@ impl Editor {
             });
             let weak = view.downgrade();
             w.on_window_should_close(cx, move |_, cx| {
-                weak.update(cx, |s, cx| s.close(true, cx)).unwrap_or(true)
+                weak.update(cx, |s, cx| s.close(None, cx)).unwrap_or(true)
             });
             view
         });
@@ -128,7 +128,7 @@ impl Editor {
             }
             Err(error) => {
                 let _ = this.update(cx, |s, cx| {
-                    s.close_local(id, true, cx);
+                    s.close_local(id, None, cx);
                     s.notice = format!("別窓を開けませんでした ({error})");
                 });
             }
@@ -198,11 +198,11 @@ impl SourceWindow {
             })
     }
 
-    fn close(&mut self, all: bool, cx: &mut Context<Self>) -> bool {
+    fn close(&mut self, tab: Option<usize>, cx: &mut Context<Self>) -> bool {
         if self.composing(cx) {
             return false;
         }
-        let last = all
+        let last = tab.is_none()
             || self
                 .owner
                 .upgrade()
@@ -228,9 +228,8 @@ impl SourceWindow {
         }
         let done = self
             .owner
-            .update(cx, |s, cx| s.close_local(self.id, all, cx))
+            .update(cx, |s, cx| s.close_local(self.id, tab, cx))
             .unwrap_or(true);
-        self.focus = true;
         cx.notify();
         done
     }
@@ -389,9 +388,41 @@ impl SourceWindow {
             }
         }
         match cmd {
-            Command::CloseTab => {
-                if self.close(false, cx) {
+            Command::CloseTab | Command::CloseLabel(_) => {
+                let Some(owner) = self.owner.upgrade() else {
+                    return;
+                };
+                let editor = owner.read(cx);
+                let Some(group) = editor.views.group(self.id) else {
+                    return;
+                };
+                let at = if let Command::CloseLabel(revision) = cmd {
+                    let Some(tab) = tab_index(&editor.tabs, revision) else {
+                        return;
+                    };
+                    let document = editor.tabs[tab].file.document();
+                    let Some(index) = group.items.iter().position(|item| {
+                        editor
+                            .views
+                            .peer(&item.input)
+                            .is_some_and(|p| document.same_document(p.revision))
+                    }) else {
+                        return;
+                    };
+                    index
+                } else {
+                    group.active
+                };
+                let current = group.current(w, cx).clone();
+                if self.close(Some(at), cx) {
                     w.remove_window();
+                } else if owner
+                    .read(cx)
+                    .views
+                    .group(self.id)
+                    .is_some_and(|g| g.current(w, cx) != &current)
+                {
+                    self.focus = true;
                 }
                 return;
             }
@@ -598,7 +629,7 @@ impl chrome::Host for SourceWindow {
         self.dispatch(cmd, w, cx)
     }
     fn close_detached(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.close(true, cx) {
+        if self.close(None, cx) {
             w.remove_window();
         }
     }
@@ -637,18 +668,22 @@ impl Render for SourceWindow {
         let active = group.active;
         let neutral = widget.read(cx).settings().options.neutral;
         let hint = chrome::hint(editor, "folder.add", "フォルダを追加");
-        self.sidebar.update(cx, |s, cx| {
-            s.set_style(neutral, hint, cx);
-            s.set_current(path, cx)
-        });
-        let target = self.split_focus(w, cx);
-        let tree = &self.sidebar.read(cx).workspace;
         let dialog = self.format.as_ref().is_some_and(|v| {
             let v = v.read(cx);
             v.file_menu.is_some() || v.panel.is_some() || v.keyboard.page.is_some()
         });
+        let min_content = if dialog {
+            540.
+        } else {
+            crate::view::sidebar::MIN_CONTENT
+        };
+        self.sidebar.update(cx, |s, cx| {
+            s.set_style(neutral, hint, min_content, cx);
+            s.set_current(path, cx)
+        });
+        let target = self.split_focus(w, cx);
+        let tree = &self.sidebar.read(cx).workspace;
         let hide_toolbar = tree.hide_toolbar;
-        let min_content = if dialog { 540. } else { 400. };
         let show = tree.sidebar && w.viewport_size().width >= px(tree.width as f32 + min_content);
         let width = (f32::from(w.viewport_size().width)
             - if show { tree.width as f32 } else { 0. })
@@ -765,6 +800,7 @@ impl Render for SourceWindow {
             .collect();
         let labels = tabs.iter().enumerate().map(|(i, t)| chrome::TabLabel {
             index: i,
+            revision: t.file.document().revision(),
             mode: editor
                 .views
                 .peer(&group.items[i].input)

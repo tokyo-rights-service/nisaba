@@ -3,6 +3,19 @@
 use super::*;
 use crate::{icons::icon, workspace::Action as W};
 
+pub(crate) const MIN_CONTENT: f32 = 400.;
+
+struct Divider(EntityId);
+
+// A fractional logical pixel beyond the available width would hide the whole
+// tree. Leave the preference alone when a window itself becomes too narrow.
+fn width_delta(current: u16, requested: f32, available: f32) -> i16 {
+    if !requested.is_finite() || available < f32::from(current) {
+        return 0;
+    }
+    (requested.round().min(available.floor()) - f32::from(current)) as i16
+}
+
 #[derive(Clone)]
 pub(crate) enum Request {
     Work(W),
@@ -12,14 +25,22 @@ pub(crate) enum Request {
 
 pub(crate) trait Host: Sized + 'static {
     fn tree(&self) -> &workspace::Workspace;
+    fn tree_mut(&mut self) -> &mut workspace::Workspace;
+    fn min_content(&self) -> f32 {
+        MIN_CONTENT
+    }
     fn active_path(&self) -> Option<&Path>;
     fn handle_tree(&mut self, request: Request, w: &mut Window, cx: &mut Context<Self>);
-    fn scrolled(&mut self, cx: &mut Context<Self>);
+    fn layout_changed(&mut self, cx: &mut Context<Self>);
 }
 
 impl Host for Editor {
     fn tree(&self) -> &workspace::Workspace {
         &self.workspace
+    }
+
+    fn tree_mut(&mut self) -> &mut workspace::Workspace {
+        &mut self.workspace
     }
 
     fn active_path(&self) -> Option<&Path> {
@@ -39,8 +60,29 @@ impl Host for Editor {
         }
     }
 
-    fn scrolled(&mut self, cx: &mut Context<Self>) {
+    fn layout_changed(&mut self, cx: &mut Context<Self>) {
         self.schedule(cx);
+    }
+}
+
+fn drag_divider<T: Host>(
+    host: &mut T,
+    event: &DragMoveEvent<Divider>,
+    w: &mut Window,
+    cx: &mut Context<T>,
+) {
+    if event.drag(cx).0 != cx.entity_id() {
+        return;
+    }
+    let current = host.tree().width;
+    let requested = f32::from(event.event.position.x - event.bounds.origin.x);
+    let available = f32::from(w.viewport_size().width) - host.min_content();
+    // Avoid refreshing the file list or moving focus on every pointer event.
+    host.tree_mut()
+        .resize(width_delta(current, requested, available));
+    if host.tree().width != current {
+        host.layout_changed(cx);
+        cx.notify();
     }
 }
 
@@ -64,7 +106,18 @@ fn control<T: Host>(
         .cursor_pointer()
         .hover(|s| s.bg(rgb(HAIR)))
         .tooltip(move |_, cx| chrome::tip(hint.clone(), cx))
-        .on_click(cx.listener(move |s, _, w, cx| s.handle_tree(request.clone(), w, cx)))
+        .on_click(cx.listener(move |s, _, w, cx| {
+            let mut action = request.clone();
+            if let Request::Work(W::Resize(by)) = &mut action {
+                let current = s.tree().width;
+                let available = f32::from(w.viewport_size().width) - s.min_content();
+                *by = width_delta(current, f32::from(current) + f32::from(*by), available);
+                if *by == 0 {
+                    return;
+                }
+            }
+            s.handle_tree(action, w, cx)
+        }))
         .child(icon(glyph, 15., color))
 }
 
@@ -291,6 +344,7 @@ pub(crate) fn panel<T: Host>(
         );
     let mut pane = div()
         .id("folder-pane")
+        .relative()
         .flex()
         .flex_col()
         .flex_shrink_0()
@@ -298,8 +352,7 @@ pub(crate) fn panel<T: Host>(
         .w(px(tree.width as f32))
         .bg(rgb(OAT))
         .overflow_hidden()
-        .border_r_1()
-        .border_color(rgb(HAIR))
+        .on_drag_move(cx.listener(drag_divider))
         .child(header)
         .child(search);
     if tree.rows.is_empty() {
@@ -327,10 +380,54 @@ pub(crate) fn panel<T: Host>(
                 }),
             )
             .track_scroll(&tree.scroll)
-            .on_scroll(cx.listener(|s, _, _, cx| s.scrolled(cx)))
+            .on_scroll(cx.listener(|s, _, _, cx| s.layout_changed(cx)))
             .flex_1()
             .min_h_0(),
         );
     }
-    pane.child(footer)
+    pane.child(footer).child(
+        div()
+            .id("folder-divider")
+            .absolute()
+            .right_0()
+            .top_0()
+            .h_full()
+            .w(px(6.))
+            .border_r_1()
+            .border_color(rgb(HAIR))
+            .cursor_col_resize()
+            .hover(|s| s.bg(rgb(OLIVE)).border_color(rgb(OLIVE)))
+            .occlude()
+            .on_drag(Divider(cx.entity_id()), |_, _, _, cx| cx.new(|_| Empty)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MIN_CONTENT, width_delta, workspace};
+
+    #[test]
+    fn drag_respects_workspace_bounds_and_restores_the_preference() {
+        let mut tree = workspace::Workspace::default();
+        for (pointer, expected) in [(-50., 208), (320.6, 321), (2_000., 416)] {
+            tree.resize(width_delta(tree.width, pointer, 900.));
+            assert_eq!(tree.width, expected);
+        }
+        let mut restored = workspace::Workspace::default();
+        restored.restore(tree.saved());
+        assert_eq!(restored.width, tree.width);
+    }
+
+    #[test]
+    fn narrow_windows_keep_the_tree_visible_without_losing_a_hidden_width() {
+        let current = 232;
+        for available in [650.75 - MIN_CONTENT, 790.75 - 540.] {
+            assert_eq!(width_delta(current, 256., available), 18);
+            assert_eq!(width_delta(current, 700., available), 18);
+            assert_eq!(width_delta(250, 700., available), 0);
+            assert_eq!(width_delta(250, 222., available), -28);
+        }
+        assert_eq!(width_delta(current, 212., 230.), 0);
+        assert_eq!(width_delta(current, f32::NAN, 300.), 0);
+    }
 }

@@ -1,5 +1,5 @@
 use super::{
-    Editor, Tab, ViewState,
+    Confirm, Editor, Tab, ViewState,
     pages::{Move, RowCache, Rows},
     session,
 };
@@ -63,6 +63,17 @@ impl Tab {
     }
 }
 
+// A label's close button can prompt for an inactive tab. Its revision must
+// remain stable until the user answers, without stalling unrelated readers.
+fn hold_chunk(tab: &Tab, active: bool, draft: bool, prompt: Option<Confirm>) -> bool {
+    active && draft
+        || match prompt {
+            Some(Confirm::Tab(revision)) => tab.file.document().same_document(revision),
+            Some(Confirm::Quit) => active,
+            None => false,
+        }
+}
+
 impl Editor {
     pub(super) fn start_reader(
         &mut self,
@@ -104,8 +115,12 @@ impl Editor {
                             if s.tabs[index].loading.generation != generation {
                                 return false;
                             }
-                            if s.active == index && (s.draft.is_some() || s.confirm.is_some())
-                                || s.views.holds_reader(&s.tabs[index])
+                            if hold_chunk(
+                                &s.tabs[index],
+                                s.active == index,
+                                s.draft.is_some(),
+                                s.confirm,
+                            ) || s.views.holds_reader(&s.tabs[index])
                             {
                                 return true;
                             }
@@ -303,5 +318,22 @@ impl Editor {
         })
         .detach();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn close_confirmation_holds_only_its_target_even_in_the_background() {
+        let tab = Tab::blank();
+        let other = Tab::blank();
+        let prompt = Some(Confirm::Tab(tab.file.document().revision()));
+        assert!(hold_chunk(&tab, false, false, prompt));
+        assert!(!hold_chunk(&other, true, false, prompt));
+        assert!(!hold_chunk(&tab, false, false, None));
+        assert!(hold_chunk(&other, true, true, None));
+        assert!(hold_chunk(&other, true, false, Some(Confirm::Quit)));
     }
 }

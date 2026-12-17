@@ -1,6 +1,92 @@
 use super::*;
 use panes::Action as V;
 
+// A tab's source/structured split is independent of the window's second document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "serde_json::Value")]
+pub(crate) struct FormatSplit(u8);
+
+impl Default for FormatSplit {
+    fn default() -> Self {
+        Self(50)
+    }
+}
+
+impl From<serde_json::Value> for FormatSplit {
+    fn from(value: serde_json::Value) -> Self {
+        match value.as_u64() {
+            Some(percent @ 25..=75) => Self(percent as u8),
+            _ => Self::default(),
+        }
+    }
+}
+
+const GRIP: f32 = 5.;
+
+impl FormatSplit {
+    // A narrow window can constrain the displayed width without overwriting
+    // the preferred ratio in the journal.
+    fn limits(width: f32) -> (f32, f32) {
+        let free = (width - GRIP).max(0.);
+        let min = (free * 0.25).max(140.).min(free / 2.);
+        (free, min)
+    }
+
+    pub(super) fn columns(self, width: f32) -> (f32, f32) {
+        let (free, min) = Self::limits(width);
+        let left = (free * f32::from(self.0) / 100.)
+            .round()
+            .clamp(min, free - min);
+        (left, free - left)
+    }
+
+    fn dragged(width: f32, x: f32) -> Option<Self> {
+        let (free, min) = Self::limits(width);
+        if free <= min * 2. || !x.is_finite() {
+            return None;
+        }
+        let left = (x - GRIP / 2.).clamp(min, free - min);
+        Some(Self((left * 100. / free).round() as u8))
+    }
+}
+
+struct FormatDivider(Revision);
+
+impl Editor {
+    pub(super) fn format_columns(&mut self, row: Div, right: f32, cx: &mut Context<Self>) -> Div {
+        let divider = div()
+            .id("format-divider")
+            .w(px(GRIP))
+            .h_full()
+            .flex_shrink_0()
+            .cursor_col_resize()
+            .bg(rgb(HAIR))
+            .hover(|s| s.bg(rgb(OLIVE)))
+            .on_drag(FormatDivider(self.doc().revision()), |_, _, _, cx| {
+                cx.new(|_| Empty)
+            });
+        row.on_drag_move(cx.listener(|s, ev: &DragMoveEvent<FormatDivider>, _, cx| {
+            if !s.doc().same_document(ev.drag(cx).0) {
+                return;
+            }
+            if let Some(next) = FormatSplit::dragged(
+                ev.bounds.size.width.into(),
+                (ev.event.position.x - ev.bounds.origin.x).into(),
+            ) && next != s.tab().format_split
+            {
+                s.tab_mut().format_split = next;
+                if s.projection.is_none() {
+                    s.schedule(cx);
+                }
+                // Detached views persist via the projection's Format observer.
+                cx.notify();
+            }
+        }))
+        .child(divider)
+        .child(self.pane(right, cx))
+    }
+}
+
 struct Divider;
 
 impl Render for Divider {
@@ -181,5 +267,23 @@ impl Editor {
                             .child(peer.input.clone()),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FormatSplit;
+
+    #[test]
+    fn format_divider_tracks_the_actual_pane_and_keeps_both_sides_visible() {
+        let split = FormatSplit::dragged(805., 482.5).unwrap();
+        assert_eq!(split.columns(805.), (480., 320.));
+        assert_eq!(split.columns(305.), (160., 140.));
+        assert_eq!(split.columns(205.), (100., 100.));
+        assert_eq!(split.columns(805.), (480., 320.));
+        assert_eq!(FormatSplit::dragged(805., -2.), Some(FormatSplit(25)));
+        assert_eq!(FormatSplit::dragged(805., 1000.), Some(FormatSplit(75)));
+        assert_eq!(FormatSplit::dragged(245., 120.), None);
+        assert_eq!(FormatSplit::dragged(805., f32::NAN), None);
     }
 }

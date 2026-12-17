@@ -10,7 +10,9 @@ Open a CSV or TSV file with **Ctrl+O**. To work with pasted text, use **Ctrl+Shi
 | 分割 | Check a cell against its exact source, including quotes and separators |
 | 表 | Use the whole tab for the table |
 
-The switch at the right of the toolbar changes the view within this tab. The split icon on the tab strip opens a [second source pane](Files-and-windows.md#compare-and-edit-documents). Each view uses the same text and undo history.
+The switch at the right of the toolbar changes the view within this tab. The split icon on the tab strip opens a [second source pane](Files-and-windows.md#compare-and-edit-documents). Each view uses the same text and undo history. In **分割**, drag the divider to give the table or source more room.
+
+In **分割** and **表**, a horizontal scrollbar appears below the table when the columns exceed the available width. Drag the thumb or click the track to move through columns without changing the selected cell. The headings move with the cells and the row numbers stay in place. The bar follows the table’s width as you resize the window.
 
 ## Change a value
 

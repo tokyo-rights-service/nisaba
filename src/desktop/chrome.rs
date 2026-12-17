@@ -833,6 +833,7 @@ impl Render for Drag {
 
 pub struct TabLabel {
     pub index: usize,
+    pub revision: Revision,
     pub title: String,
     pub mode: Mode,
     pub dirty: bool,
@@ -858,6 +859,7 @@ impl Bars<'_> {
         let owner = cx.entity_id();
         for TabLabel {
             index: i,
+            revision,
             title,
             mode,
             dirty,
@@ -871,13 +873,51 @@ impl Bars<'_> {
                 _ => ("braces", GOLD),
             };
             let drag = Drag(owner, i, title.clone());
+            // Siblings rather than nested click targets. Closing must not select
+            // the tab or initiate a reorder, especially for a background tab.
+            let label = div()
+                .id(("tab-label", i))
+                .flex()
+                .items_center()
+                .gap_2()
+                .min_w_0()
+                .pl_2()
+                .pr_1()
+                .h_full()
+                .on_click(cx.listener(move |s, _, w, cx| s.run(Command::Tab(i), w, cx)))
+                .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                .child(icon(glyph, 15., color))
+                .when(pinned, |d| d.child(icon("pin", 13., BROWN)))
+                .child(div().truncate().min_w_0().child(title.clone()))
+                .when(dirty, |d| {
+                    d.child(
+                        div()
+                            .flex_shrink_0()
+                            .size(px(7.))
+                            .bg(rgb(GOLD))
+                            .rounded_full(),
+                    )
+                });
+            let close = div()
+                .id(("tab-close", i))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .size(px(22.))
+                .rounded_md()
+                .hover(|d| d.bg(rgb(LINE)))
+                .tooltip(move |_, cx| tip(format!("「{title}」を閉じる"), cx))
+                .on_click(
+                    cx.listener(move |s, _, w, cx| s.run(Command::CloseLabel(revision), w, cx)),
+                )
+                .child(icon("x", 14., MUTED));
             strip = strip.child(
                 div()
                     .id(("tab", i))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px_3()
+                    .pr_1()
                     .h(px(37.))
                     .mt(px(4.))
                     .flex_shrink_0()
@@ -894,8 +934,6 @@ impl Bars<'_> {
                             .font_weight(FontWeight::SEMIBOLD)
                     })
                     .hover(|d| d.bg(rgb(HOVER)))
-                    .on_click(cx.listener(move |s, _, w, cx| s.run(Command::Tab(i), w, cx)))
-                    .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
                     .on_drop(cx.listener(move |s, from: &Drag, w, cx| {
                         if from.0 == owner {
                             s.run(
@@ -905,18 +943,8 @@ impl Bars<'_> {
                             )
                         }
                     }))
-                    .child(icon(glyph, 15., color))
-                    .when(pinned, |d| d.child(icon("pin", 13., BROWN)))
-                    .child(div().truncate().min_w_0().child(title))
-                    .when(dirty, |d| {
-                        d.child(
-                            div()
-                                .flex_shrink_0()
-                                .size(px(7.))
-                                .bg(rgb(GOLD))
-                                .rounded_full(),
-                        )
-                    }),
+                    .child(label)
+                    .child(close),
             );
         }
         row(TAB_HEIGHT, 0xf0ede4)

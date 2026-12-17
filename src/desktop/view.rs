@@ -6,6 +6,7 @@ mod notes;
 pub(crate) mod sidebar;
 mod splits;
 pub(super) use grid::Grid;
+pub(crate) use splits::FormatSplit;
 mod macro_bar;
 mod palette;
 mod preferences_panel;
@@ -485,9 +486,29 @@ impl Editor {
                 .child("nisaba"),
         );
         if let Some(confirm) = self.confirm {
-            if matches!(confirm, Confirm::Tab(_)) {
+            if let Confirm::Tab(revision) = confirm {
+                let visible = || self.tabs.iter().filter(|t| !t.views.hidden);
+                let Some((index, tab)) = visible()
+                    .enumerate()
+                    .find(|(_, t)| t.file.document().revision() == revision)
+                else {
+                    return line.child(button(cx, "戻る", Command::CancelQuit, true));
+                };
+                let title = tab.file.path().map_or_else(
+                    || tab.title(),
+                    |p| workspace::tab_label(p, visible().filter_map(|t| t.file.path())),
+                );
+                let text = format!("未保存  ・  {}  {}", index + 1, title);
                 return line
-                    .child("このタブには未保存の変更があります")
+                    .child(
+                        div()
+                            .id("confirm-tab")
+                            .w(px(262.))
+                            .min_w_0()
+                            .truncate()
+                            .child(text.clone())
+                            .tooltip(move |_, cx| chrome::tip(text.clone(), cx)),
+                    )
                     .child(button(
                         cx,
                         if self.recovery.protected() {
@@ -495,7 +516,7 @@ impl Editor {
                         } else {
                             "破棄して閉じる"
                         },
-                        Command::DiscardTab,
+                        Command::DiscardTab(revision),
                         false,
                     ))
                     .child(button(cx, "戻る", Command::CancelQuit, true));
@@ -536,6 +557,7 @@ impl Editor {
         };
         let labels = visible().map(|(i, tab)| chrome::TabLabel {
             index: i,
+            revision: tab.file.document().revision(),
             mode: tab.mode,
             pinned: tab.pinned,
             dirty: tab.file.document().dirty(),
@@ -607,10 +629,25 @@ impl Editor {
     }
 
     fn edit_content(&mut self, width: f32, cx: &mut Context<Self>) -> Div {
+        let content = div().flex().flex_1().min_w_0().min_h_0().overflow_hidden();
+        if self.draft.is_none() && (self.preview_only() || self.tree_only() || self.table_only()) {
+            return content.child(self.pane(width, cx));
+        }
+        let split = self.draft.is_none()
+            && match self.tab().mode {
+                Mode::Text => false,
+                Mode::Markdown => self.tab().md.layout == md::Layout::Split,
+                m if m.dialect().is_some() => self.tab().tree.layout == tree::Layout::Split,
+                _ => self.table_visible(),
+            };
+        let widths = split.then(|| self.tab().format_split.columns(width));
         let input = self.input.read(cx);
-        let mut content = div().flex().flex_1().min_h_0().child(
+        let content = content.child(
             div()
-                .flex_1()
+                .map(|d| match widths {
+                    Some((left, _)) => d.flex_shrink_0().w(px(left)),
+                    None => d.flex_1(),
+                })
                 .min_w_0()
                 .relative()
                 .h_full()
@@ -635,23 +672,11 @@ impl Editor {
                     },
                 ),
         );
-        if self.preview_only() || self.tree_only() || self.table_only() {
-            content = div().flex().flex_1().min_h_0();
+        if let Some((_, right)) = widths {
+            self.format_columns(content, right, cx)
+        } else {
+            content
         }
-        let pane = match self.tab().mode {
-            Mode::Text => false,
-            Mode::Markdown => matches!(
-                self.tab().md.layout,
-                md::Layout::Split | md::Layout::Preview
-            ),
-            m if m.dialect().is_some() => self.tab().tree.layout != tree::Layout::Source,
-            _ => self.table_visible(),
-        };
-        if pane && self.draft.is_none() {
-            let pane_width = if self.table_only() { width } else { width / 2. };
-            content = content.child(self.pane(pane_width, cx));
-        }
-        content
     }
 
     fn format_tools(&self, d: Div, cx: &Context<Self>) -> Div {
@@ -871,7 +896,7 @@ impl Render for Editor {
         }
         self.focus_dialog(win, cx);
         let show_tree = self.workspace.sidebar
-            && win.viewport_size().width >= px(self.workspace.width as f32 + 400.);
+            && win.viewport_size().width >= px(self.workspace.width as f32 + sidebar::MIN_CONTENT);
         if !show_tree && self.filter.read(cx).focused(win) && !self.filter.read(cx).composing() {
             self.input.update(cx, |input, cx| input.focus(win, cx));
         }

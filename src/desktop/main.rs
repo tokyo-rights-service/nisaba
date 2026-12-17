@@ -124,6 +124,7 @@ struct Tab {
     md: md::Settings,
     tree: tree::Settings,
     table_layout: TableLayout,
+    format_split: view::FormatSplit,
     simple: bool,
     // None follows editor preferences, zero explicitly means no header.
     linked_header: Option<usize>,
@@ -156,6 +157,7 @@ impl Tab {
             md: Default::default(),
             tree: Default::default(),
             table_layout: Default::default(),
+            format_split: Default::default(),
             simple: false,
             linked_header: None,
             linked_empty: None,
@@ -305,7 +307,8 @@ enum Command {
     JsonType(json::Kind),
     Markdown(md::Action),
     CloseTab,
-    DiscardTab,
+    CloseLabel(Revision),
+    DiscardTab(Revision),
     KeepAndQuit,
     DiscardAndQuit,
     CancelQuit,
@@ -977,14 +980,10 @@ impl Editor {
                 return Ok(());
             }
             Command::ToggleRead => return self.toggle_read(cx),
-            Command::CloseTab if self.has_window(self.active) => return self.close_remembered(cx),
-            Command::CloseTab if self.doc().dirty() => {
-                self.confirm = Some(Confirm::Tab(self.doc().revision()));
-                return Ok(());
-            }
-            Command::CloseTab => return self.close_remembered(cx),
-            Command::DiscardTab if confirmation == Some(Confirm::Tab(self.doc().revision())) => {
-                return self.close_remembered(cx);
+            Command::CloseTab => return self.close_remembered(self.doc().revision(), false, cx),
+            Command::CloseLabel(revision) => return self.close_remembered(revision, false, cx),
+            Command::DiscardTab(revision) if confirmation == Some(Confirm::Tab(revision)) => {
+                return self.close_remembered(revision, true, cx);
             }
             Command::New => {
                 self.active = self.tabs.len();
@@ -1089,7 +1088,7 @@ impl Editor {
             Command::Markdown(action) => return self.markdown_action(action, cx),
             Command::DiscardAndQuit
             | Command::KeepAndQuit
-            | Command::DiscardTab
+            | Command::DiscardTab(_)
             | Command::CancelQuit => return Ok(()),
             Command::Dismiss => {
                 self.retry.pop_front();
@@ -1287,6 +1286,17 @@ impl Editor {
     }
 
     fn dispatch_edit(&mut self, cmd: Command, win: &mut Window, cx: &mut Context<Self>) {
+        // Closing a label is independent of the current input (including a split,
+        // grid or search field). Leave focus there on cancellation and on refusal.
+        let closing = matches!(
+            cmd,
+            Command::CloseTab
+                | Command::CloseLabel(_)
+                | Command::DiscardTab(_)
+                | Command::CancelQuit
+        );
+        let previous = self.doc().revision();
+        let was_side = self.views.side_focused(win, cx);
         let return_tree = (self.tree.focus.is_focused(win)
             && matches!(
                 cmd,
@@ -1305,6 +1315,16 @@ impl Editor {
                 && matches!(cmd, Command::View(panes::Action::Resize(_))));
         if let Err(e) = self.run(cmd, win, cx) {
             self.notice = e.to_string();
+        }
+        if closing
+            && (if was_side {
+                self.views.side().is_some()
+            } else {
+                self.doc().same_document(previous)
+            })
+        {
+            cx.notify();
+            return;
         }
         if self.panel.is_some() {
             self.file_focus.focus(win, cx);

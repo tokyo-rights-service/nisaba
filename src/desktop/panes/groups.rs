@@ -178,25 +178,24 @@ impl Editor {
             .any(|p| p.detached && self.tabs[index].file.document().same_document(p.revision))
     }
 
-    pub fn hide_main_tab(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let index = self.active;
-        if self
-            .side_tab()
-            .is_some_and(|t| t.file.document().same_document(self.doc().revision()))
-        {
+    pub fn hide_main_tab(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.tabs[index].views.split.is_some() {
             self.remove_side();
         }
         self.tabs[index].views.hidden = true;
         self.tabs[index].pinned = false;
-        self.active = self.next_tab(true);
         if self.active == index {
-            self.active = self.tabs.len();
-            self.tabs
-                .push(Tab::configured(&self.input.read(cx).settings().options));
+            self.active = self.next_tab(true);
+            if self.active == index {
+                self.active = self.tabs.len();
+                self.tabs
+                    .push(Tab::configured(&self.input.read(cx).settings().options));
+            }
+            self.sync(cx);
+        } else {
+            self.refresh_find(cx);
         }
-        self.sync(cx);
         self.schedule(cx);
-        Ok(())
     }
 
     pub fn snapshot_windows(&mut self, cx: &App) -> Layout {
@@ -485,7 +484,12 @@ impl Editor {
 
     // Closing a view must never discard the last copy of an unsaved note.
     // A dirty document without any remaining window returns to the main strip.
-    pub(super) fn close_local(&mut self, id: u64, all: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn close_local(
+        &mut self,
+        id: u64,
+        tab: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(at) = self.views.groups.iter().position(|g| g.id == id) else {
             return true;
         };
@@ -493,11 +497,13 @@ impl Editor {
             return false;
         }
         let g = &self.views.groups[at];
-        let done = all || g.items.len() == 1;
+        // None closes the window. A tab label can also name a background tab.
+        let target = tab.unwrap_or(g.active);
+        let done = tab.is_none() || g.items.len() == 1;
         if done
             || g.split
                 .as_ref()
-                .is_some_and(|side| &side.origin == g.input())
+                .is_some_and(|side| side.origin == g.items[target].input)
         {
             self.views.remove_split(id);
         }
@@ -508,8 +514,8 @@ impl Editor {
             self.views.groups.remove(at).items
         } else {
             let g = &mut self.views.groups[at];
-            let item = g.items.remove(g.active);
-            g.active = g.active.min(g.items.len() - 1);
+            let item = g.items.remove(target);
+            g.active = (g.active - usize::from(target < g.active)).min(g.items.len() - 1);
             vec![item]
         };
         for item in removed {

@@ -11,6 +11,8 @@ pub(super) struct Format {
     pub tree: tree::Settings,
     #[serde(default)]
     table_layout: TableLayout,
+    #[serde(default)]
+    format_split: view::FormatSplit,
     pub(super) simple: bool,
     pub header: Option<usize>,
 }
@@ -27,6 +29,7 @@ impl From<&Tab> for Format {
             outline: tab.md.outline,
             tree: tab.tree.clone(),
             table_layout: tab.table_layout,
+            format_split: tab.format_split,
             simple: tab.simple,
             header: tab.linked_header,
         }
@@ -47,6 +50,7 @@ impl Format {
         view.md.outline = self.outline;
         view.tree = self.tree.clone();
         view.table_layout = self.table_layout;
+        view.format_split = self.format_split;
         view.simple = self.simple;
         view.linked_header = self.header;
         view
@@ -428,12 +432,21 @@ mod tests {
         let revision = tab.file.document().revision();
         let mut local = Format::from(&tab);
         local.table_layout = TableLayout::Table;
+        local.format_split = serde_json::from_str("62").unwrap();
         tab.table_layout = TableLayout::Source;
         let mut record = json!(local);
         for expected in [TableLayout::Table, TableLayout::Split] {
             let format: Format = serde_json::from_value(record.clone()).unwrap();
             let staged = format.stage(&tab, 0..0);
             assert_eq!(staged.table_layout, expected);
+            let split = if expected == TableLayout::Table {
+                local.format_split
+            } else {
+                Default::default()
+            };
+            assert_eq!(staged.format_split, split);
+            assert_eq!(tab.format_split, Default::default());
+            record.as_object_mut().unwrap().remove("format_split");
             assert_eq!(staged.mode, Mode::Tsv);
             assert_eq!(staged.file.document().revision(), revision);
             assert_eq!(tab.table_layout, TableLayout::Source);

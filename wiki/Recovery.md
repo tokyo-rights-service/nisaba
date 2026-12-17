@@ -16,7 +16,9 @@ Recovery is enabled by default. **Unsaved text and file paths are stored locally
 
 For large files, recovery stores edits and the source position. If the original cannot be verified, the recovered note contains **only the changed fragments and byte ranges**. The app also preserves the original recovery record in a separate `damaged-*.v1` file. It remains on disk after you discard the session.
 
-Recovery also stores folder paths, favorites, expansion state, sidebar width, the top row, toolbar visibility and pinned tabs. Discarding the session keeps the main window's folder and layout settings. Use local storage for recovery. A Windows test with the recovery directory on a WSL share failed to create the journal.
+Each window remembers its sidebar width. Each tab keeps the divider position between the source and the table, Markdown preview or JSON tree. When an older session has no saved position, these views open at equal widths.
+
+Recovery also stores folder paths, favorites, expansion state, the top row, toolbar visibility and pinned tabs. Discarding the session keeps the main window's folder and layout settings. Use local storage for recovery. A Windows test with the recovery directory on a WSL share failed to create the journal.
 
 ## Where to look
 

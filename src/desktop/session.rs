@@ -68,6 +68,8 @@ struct View {
     #[serde(default)]
     table_layout: super::TableLayout,
     #[serde(default)]
+    format_split: super::view::FormatSplit,
+    #[serde(default)]
     simple: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     linked_header: Option<usize>,
@@ -110,6 +112,7 @@ impl Capture {
                     markdown: t.md.layout,
                     json_tree: t.tree.clone(),
                     table_layout: t.table_layout,
+                    format_split: t.format_split,
                     simple: t.simple,
                     linked_header: t.linked_header,
                     crlf: Some(t.crlf),
@@ -231,6 +234,7 @@ fn decode(value: &Value) -> Result<(Tab, bool, bool)> {
             },
             simple: view.simple,
             table_layout: view.table_layout,
+            format_split: view.format_split,
             linked_empty: None,
             linked_header: view.linked_header.filter(|_| !restored.changed),
             crlf: view.crlf.unwrap_or(cfg!(windows)),
@@ -637,24 +641,27 @@ impl Editor {
         let _ = self.flush(false, false, cx);
     }
 
-    pub(super) fn close_tab(&mut self, cx: &mut Context<Self>) -> Result<()> {
+    pub(super) fn close_tab(&mut self, at: usize, cx: &mut Context<Self>) -> Result<()> {
         ensure!(
             self.draft.is_none() && !self.input.read(cx).composing(),
             "入力を確定してください"
         );
-        ensure!(!self.tab().loading.saving, "保存完了後に閉じてください");
-        let at = self.active;
+        let active = self.active;
         let last = self.tabs.len() == 1;
-        let last_visible = self.next_tab(true) == at;
+        let last_visible = at == active && self.next_tab(true) == at;
         let closing = self.tabs.remove(at);
         if last_visible {
             self.tabs
                 .push(Tab::configured(&self.input.read(cx).settings().options));
         }
-        self.active = (at..self.tabs.len())
-            .chain((0..at).rev())
-            .find(|&n| !self.tabs[n].views.hidden)
-            .unwrap_or(0);
+        self.active = if active == at {
+            (at..self.tabs.len())
+                .chain((0..at).rev())
+                .find(|&n| !self.tabs[n].views.hidden)
+                .unwrap_or(0)
+        } else {
+            active - usize::from(at < active)
+        };
         // Capture the remaining tabs without sampling the old input widget.
         if let Some(writer) = self.recovery.writable().cloned() {
             let seq = self.recovery.next();
@@ -664,14 +671,21 @@ impl Editor {
                     self.tabs.pop();
                 }
                 self.tabs.insert(at, closing);
-                self.active = at;
+                self.active = active;
                 self.schedule(cx);
                 return Err(e.context("復元記録を更新できないため閉じませんでした"));
             }
             self.recovery.recorded = true;
             self.recovery.warning.clear();
         }
-        self.sync(cx);
+        if closing.views.split.is_some() {
+            self.remove_side();
+        }
+        if at == active {
+            self.sync(cx);
+        } else {
+            self.refresh_find(cx);
+        }
         Ok(())
     }
 }
@@ -685,6 +699,33 @@ mod tests {
 
     fn capture(tabs: &[Tab], active: usize) -> Capture {
         Capture::new(tabs, active, Saved::default())
+    }
+
+    #[test]
+    fn source_width_is_per_tab_and_missing_or_invalid_width_keeps_the_view() -> Result<()> {
+        let mut tabs = [Tab::blank(), Tab::blank()];
+        tabs[0].mode = Mode::Markdown;
+        tabs[0].format_split = serde_json::from_str("37")?;
+        let mut records = capture(&tabs, 0).encode()?;
+        assert_eq!(records[0]["view"]["format_split"], 37);
+        assert_eq!(records[1]["view"]["format_split"], 50);
+        assert_eq!(decode(&records[0])?.0.format_split, tabs[0].format_split);
+        let old = &mut records[0];
+        old["view"].as_object_mut().unwrap().remove("format_split");
+        for bad in [
+            None,
+            Some(serde_json::json!(-7)),
+            Some(serde_json::json!("bad")),
+        ] {
+            if let Some(value) = bad {
+                old["view"]["format_split"] = value;
+            }
+            let (view, _, reset) = decode(old)?;
+            assert!(!reset);
+            assert_eq!(view.mode, Mode::Markdown);
+            assert_eq!(view.format_split, Default::default());
+        }
+        Ok(())
     }
 
     #[test]

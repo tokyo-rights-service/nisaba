@@ -32,6 +32,7 @@ pub(crate) struct Grid {
     index: Option<Index>,
     task: Option<Task<()>>,
     first: usize,
+    thumb_down: Option<(Pixels, usize)>,
     pub(crate) active: Option<Address>,
     // Several missing cells can have the same insertion point.
     picked: Option<(usize, Address)>,
@@ -45,6 +46,7 @@ impl Grid {
             index: None,
             task: None,
             first: 0,
+            thumb_down: None,
             active: None,
             picked: None,
         }
@@ -57,19 +59,121 @@ impl Grid {
                     && tab.selection.head == at + tab.visible().start
             })
     }
+}
 
-    fn columns(&mut self, total: usize, count: usize, follow: bool) -> Range<usize> {
-        if follow && let Some((_, col)) = self.active {
-            if col < self.first {
-                self.first = col
-            }
-            if col >= self.first + count {
-                self.first = col + 1 - count
-            }
+/// Headings, virtual rows, page buttons and the thumb use one column range.
+/// Scrolling changes its origin, never the selection in the source.
+#[derive(Clone, Copy)]
+struct Columns {
+    first: usize,
+    visible: usize,
+    last_start: usize,
+}
+
+impl Columns {
+    fn new(total: usize, count: usize, mut first: usize, reveal: Option<usize>) -> Self {
+        let visible = count.max(1).min(total);
+        let last_start = total - visible;
+        if let Some(col) = reveal.filter(|&c| c < total) {
+            first = first.clamp((col + 1).saturating_sub(visible), col);
         }
-        self.first = self.first.min(total.saturating_sub(count));
-        self.first..(self.first + count).min(total)
+        Self {
+            first: first.min(last_start),
+            visible,
+            last_start,
+        }
     }
+
+    fn range(self) -> Range<usize> {
+        self.first..self.first + self.visible
+    }
+
+    fn page(self, next: bool) -> usize {
+        if next {
+            (self.first + self.visible).min(self.last_start)
+        } else {
+            self.first.saturating_sub(self.visible)
+        }
+    }
+
+    fn thumb_fraction(self, track: f32) -> f32 {
+        // Keep the thumb usable even on a sheet with thousands of columns.
+        let minimum = (24. / track.max(1.)).min(0.5);
+        (self.visible as f32 / (self.visible + self.last_start) as f32).max(minimum)
+    }
+
+    fn drag(self, start: usize, delta: f32, travel: f32) -> usize {
+        if travel <= 0. || !travel.is_finite() {
+            return self.first;
+        }
+        let shift = f64::from(delta) / f64::from(travel) * self.last_start as f64;
+        ((start as f64 + shift).round() as usize).min(self.last_start)
+    }
+}
+
+struct ThumbDrag(EntityId);
+
+fn column_scrollbar(cols: Columns, width: f32, cx: &Context<Editor>) -> Div {
+    // The pane has a one-pixel border and the track has eight pixels of
+    // padding on each side. Dragging below uses the actual rendered bounds.
+    let thumb = cols.thumb_fraction(width - 17.);
+    let left = (1. - thumb) * cols.first as f32 / cols.last_start as f32;
+    let page = |next| {
+        div()
+            .id(("column-page", next as usize))
+            .h_full()
+            .cursor_pointer()
+            .on_click(cx.listener(move |s, _, _, cx| {
+                s.grid.first = cols.page(next);
+                cx.notify();
+            }))
+    };
+    let handle = div()
+        .id("column-thumb")
+        .w(relative(thumb))
+        .h_full()
+        .rounded_md()
+        .bg(rgb(0xadb18c))
+        .hover(|d| d.bg(rgb(OLIVE)))
+        .cursor_pointer()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|s, ev: &MouseDownEvent, _, _| {
+                s.grid.thumb_down = Some((ev.position.x, s.grid.first));
+            }),
+        )
+        .on_drag(ThumbDrag(cx.entity_id()), |_, _, _, cx| cx.new(|_| Empty));
+    let track = div()
+        .flex()
+        .w_full()
+        .h(px(10.))
+        .rounded_md()
+        .bg(rgb(HAIR))
+        .on_drag_move(cx.listener(move |s, ev: &DragMoveEvent<ThumbDrag>, _, cx| {
+            if ev.drag(cx).0 != cx.entity_id() {
+                return;
+            }
+            let Some((x, first)) = s.grid.thumb_down else {
+                return;
+            };
+            let delta = f32::from(ev.event.position.x - x);
+            let travel = f32::from(ev.bounds.size.width) * (1. - thumb);
+            let next = cols.drag(first, delta, travel);
+            if next != s.grid.first {
+                s.grid.first = next;
+                cx.notify();
+            }
+        }))
+        .child(page(false).w(relative(left)))
+        .child(handle)
+        .child(page(true).flex_1());
+    div()
+        .flex()
+        .items_center()
+        .flex_shrink_0()
+        .px_2()
+        .h(px(16.))
+        .child(track)
 }
 
 fn label(mut col: usize) -> String {
@@ -307,12 +411,25 @@ impl Editor {
     fn grid_index(&mut self, rows: pages::Rows, cx: &mut Context<Self>) -> Option<Index> {
         let key = Key::of(self.tab());
         if self.grid.key.as_ref() != Some(&key) {
+            // Appending source bytes also changes the revision. Preserve a
+            // manual scroll on the same page while its column extent grows.
+            let same_stream_page = self.tab().file.is_streamed()
+                && self.grid.key.as_ref().is_some_and(|old| {
+                    !old.eof
+                        && self.doc().same_document(old.revision)
+                        && old.page.start == key.page.start
+                        && old.mode == key.mode
+                        && old.simple == key.simple
+                });
+            if !same_stream_page {
+                self.grid_cursor = None;
+                self.grid.thumb_down = None;
+            }
             self.grid.index = None;
             self.grid.task = None;
             self.grid.active = None;
             self.grid.picked = None;
             self.grid.key = Some(key.clone());
-            self.grid_cursor = None;
             let text = self.tab().visible_text();
             let build = move || {
                 Arc::new(
@@ -394,14 +511,25 @@ impl Editor {
             44.
         };
         let count = (((width - gutter - 32.) / 112.) as usize).clamp(1, 32);
-        let cursor = Some((state.head, state.anchor, count));
-        let follow = self.grid_cursor != cursor;
+        let follow = self
+            .grid_cursor
+            .is_none_or(|(head, anchor, _)| (head, anchor) != (state.head, state.anchor));
         if follow && let Some((row, _)) = active {
             self.grid_scroll
                 .scroll_to_item(row, ScrollStrategy::Nearest);
         }
-        self.grid_cursor = cursor;
-        let columns = self.grid.columns(table.width, count, follow);
+        let reveal = active.and_then(|(_, col)| {
+            // Keep the active cell visible on shrink unless a manual scroll
+            // has already moved it out of view.
+            let was_visible = self.grid_cursor.is_some_and(|(_, _, old_count)| {
+                (self.grid.first..self.grid.first + old_count).contains(&col)
+            });
+            (follow || was_visible).then_some(col)
+        });
+        self.grid_cursor = Some((state.head, state.anchor, count));
+        let cols = Columns::new(table.width, count, self.grid.first, reveal);
+        self.grid.first = cols.first;
+        let columns = cols.range();
         let mut ranges = self.input.read(cx).selected_ranges();
         ranges.retain(|r| !r.is_empty());
         ranges.sort_unstable_by_key(|r| r.start);
@@ -436,7 +564,7 @@ impl Editor {
                     format!("{header} 行目が見出し")
                 }))
             });
-        if table.width > count {
+        if cols.last_start > 0 {
             tools = tools.child(div().flex_1().min_w_0());
             for next in [false, true] {
                 if next {
@@ -447,11 +575,7 @@ impl Editor {
                         table.width
                     )));
                 }
-                let enabled = if next {
-                    columns.end < table.width
-                } else {
-                    columns.start > 0
-                };
+                let enabled = cols.page(next) != cols.first;
                 tools = tools.child(
                     div()
                         .id(("cols", next as usize))
@@ -463,12 +587,7 @@ impl Editor {
                             d.cursor_pointer()
                                 .hover(|d| d.bg(rgb(HAIR)))
                                 .on_click(cx.listener(move |s, _, _, cx| {
-                                    let first = &mut s.grid.first;
-                                    *first = if next {
-                                        *first + count
-                                    } else {
-                                        first.saturating_sub(count)
-                                    };
+                                    s.grid.first = cols.page(next);
                                     cx.notify();
                                 }))
                         })
@@ -512,7 +631,7 @@ impl Editor {
             );
         }
         pane = pane.child(headings);
-        let show_tools = simple || custom_header || table.width > count;
+        let show_tools = simple || custom_header || cols.last_start > 0;
         let pending = table.pending.is_some();
         let list = uniform_list(
             "records",
@@ -534,12 +653,67 @@ impl Editor {
                         .child("未確定の行は原文で確認できます"),
                 )
             })
+            .when(cols.last_start > 0, |d| {
+                d.child(column_scrollbar(cols, width, cx))
+            })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ViewState, delimited, display, label, primary};
+    use super::{Columns, ViewState, delimited, display, label, primary};
+
+    #[test]
+    fn thumb_uses_its_travel_and_preserves_the_grab_point() {
+        let cols = Columns::new(20, 4, 4, None);
+        let thumb = cols.thumb_fraction(500.);
+        assert_eq!(thumb, 0.2);
+        let travel = (1. - thumb) * 500.;
+        assert_eq!(cols.drag(4, 0., travel), 4);
+        assert_eq!(cols.drag(4, 25., travel), 5);
+        assert_eq!(cols.drag(4, -300., travel), 0);
+        assert_eq!(cols.drag(4, 300., travel), 16);
+        assert_eq!(cols.drag(4, 600., travel), 16);
+        assert_eq!(cols.drag(4, 20., 0.), 4);
+        let wide = Columns::new(8000, 4, 0, None);
+        assert_eq!(wide.thumb_fraction(500.) * 500., 24.);
+        assert_eq!(wide.drag(0, 476., 476.), 7996);
+    }
+
+    #[test]
+    fn column_paging_selection_and_resizing_share_the_same_limits() {
+        let cols = Columns::new(11, 4, 0, None);
+        assert_eq!(cols.page(false), 0);
+        let next = Columns::new(11, 4, cols.page(true), None);
+        assert_eq!(next.range(), 4..8);
+        assert_eq!(next.page(true), 7);
+        assert_eq!(Columns::new(11, 2, next.first, None).range(), 4..6);
+        assert_eq!(Columns::new(11, 2, next.first, Some(7)).range(), 6..8);
+        assert_eq!(Columns::new(11, 4, 7, Some(0)).range(), 0..4);
+        let fit = Columns::new(11, 12, 7, None);
+        assert_eq!(fit.range(), 0..11);
+        assert_eq!(fit.last_start, 0);
+        assert_eq!(Columns::new(0, 4, 7, None).range(), 0..0);
+    }
+
+    #[test]
+    fn scrollbar_only_reaches_columns_in_confirmed_records() {
+        for delimiter in [',', '\t'] {
+            let source = "a,b,c\nx\n0,1,2,3,4,5".replace(',', &delimiter.to_string());
+            let partial = delimited::index_prefix(&source, delimiter, false, false);
+            assert!(partial.pending.is_some());
+            let old = Columns::new(partial.width, 2, 5, None);
+            assert_eq!(old.range(), 1..3);
+            let full = delimited::index_prefix(&source, delimiter, false, true);
+            let grown = Columns::new(full.width, 2, old.first, None);
+            assert_eq!(grown.range(), old.range());
+            assert!(grown.thumb_fraction(400.) < old.thumb_fraction(400.));
+            let end = Columns::new(full.width, 2, grown.first, Some(5));
+            assert_eq!(end.range(), 4..6);
+            assert!(full.cells(1, end.range()).unwrap().is_empty());
+            assert_eq!(full.cells(2, end.range()).unwrap()[1].value, "5");
+        }
+    }
 
     #[test]
     fn selected_edge_and_separator_point_to_different_cells() {

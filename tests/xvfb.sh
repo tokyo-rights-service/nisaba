@@ -493,6 +493,146 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         type_word(word)
         special(enter)
 
+    if os.environ.get('NISABA_TEST_RESIZE_ONLY'):
+        def slide(x, y, end):
+            xt.XTestFakeMotionEvent(display, -1, x, y, 0)
+            flush()
+            xt.XTestFakeButtonEvent(display, 1, 1, 0)
+            for fraction in (.2, .5, .8, 1):
+                flush()
+                xt.XTestFakeMotionEvent(display, -1, round(x + (end - x)*fraction), y, 0)
+            flush()
+            xt.XTestFakeButtonEvent(display, 1, 0, 0)
+            flush()
+
+        for name, source in [('data.csv', 'a,b,c'), ('list.md', '# heading'), ('obj.json', '{"n":2}')]:
+            with TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root/name
+                path.write_text(source)
+                journal = root/'recovery'/'session.v1'
+                env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                           NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+                with start(path) as app:
+                    slide(580, 340, 470)  # 40% source
+                    key('b', True)
+                    slide(259, 340, 330)  # 300px tree
+                    combo('n')
+                    focus('別窓')
+                    slide(359, 340, 302)  # 240px tree
+                    slide(601, 340, 749)  # independently move to 60%
+                    quit_main(app)
+
+                def verify():
+                    rows = records()
+                    assert rows[0]['layout']['workspace']['width'] == 300
+                    view = rows[-1][1]['view']
+                    assert view['format_split'] == 40, view
+                    peer = view['extra']['window']
+                    assert peer['member']['workspace']['width'] == 240, peer
+                    assert peer['format']['format_split'] == 60, peer
+                    assert path.read_text() == source
+                verify()
+                with start() as app:
+                    focus('別窓')
+                    quit_main(app)
+                verify()
+                print(name, 'two independent widths and source ratios restored', flush=True)
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory)/'nested.csv'
+            path.write_text('a,b')
+            journal = Path(directory)/'recovery'/'session.v1'
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            with start(path) as app:
+                combo('j')
+                slide(582, 340, 690)
+                slide(360, 340, 295)
+                quit_main(app)
+            view = records()[-1][1]['view']
+            assert view['extra']['split']['percent'] == 60 and view['format_split'] == 40, view
+            print('Nested document and source dividers are independent', flush=True)
+
+        for child in (False, True):
+            values = [str(i) for i in range(1, 21)]
+            with document('wide.tsv', '\t'.join(values)) as check:
+                if child:
+                    combo('n')
+                    focus('別窓')
+                    click(1014, 130)  # table only
+                    slide(130, 690, 1041)
+                    click(994, 245)
+                else:
+                    slide(618, 705, 1120)  # split view
+                    click(1060, 213)
+                special(enter)
+                key('a', True)
+                key('z')
+                special(enter, (ctrl,))
+                key('s', True)
+                check('\t'.join(values[:-1] + ['z']))
+        print('Last column reachable in split and table-only views', flush=True)
+        return
+
+    if os.environ.get('NISABA_TEST_TAB_CLOSE_ONLY'):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            a, b = root / 'one.txt', root / 'two.txt'
+            a.write_bytes(b'first')
+            b.write_bytes(b'second')
+            journal = root / 'recovery' / 'session.v1'
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            with start(a, b) as app:
+                key('p', True)
+                key('q')
+                click(375, 142)  # one.txt, leaving two.txt pinned and dirty
+                combo('j')
+                switch()
+                special(0xff57)
+                click(197, 142)  # pinned two.txt label, not the split close tool
+                click(540, 55)  # cancel and keep the split as the input target
+                key('x')
+                key('s', True)
+                assert a.read_bytes() == b'firstx' and b.read_bytes() == b'second'
+                click(197, 142)
+                click(430, 55)  # discard only the background document
+                header, blank, first = records()
+                assert header['active'] == 1 and first[1]['view']['extra']['split']['focused']
+                assert b.read_bytes() == b'second'
+                click(279, 142)  # close one.txt and its linked split
+                header, blank = records()
+                assert header['active'] == 0 and blank[1]['document']['origin'] is None
+                quit_main(app)
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            a = root / 'one.txt'
+            a.write_bytes(b'first')
+            journal = root / 'recovery' / 'session.v1'
+            env = dict(os.environ, NISABA_STATE_DIR=directory, XDG_RUNTIME_DIR=directory,
+                       NISABA_SEERE_DIR=directory, NISABA_RECOVERY='1')
+            with start(a) as app:
+                combo('n')
+                focus('別窓')
+                key('p', True)
+                key('n', True)
+                key('x')
+                click(215, 174)  # close the pinned shared document only in this window
+                key('y')
+                click(215, 174)  # last tab, return the unsaved note to main
+                assert not window_id('別窓')
+                quit_main(app, True)
+                header, blank, first, rescued = records()
+                assert header['active'] == 1 and not header['layout']['windows']
+                assert first[1]['document']['body'] == 'Saved'
+                assert rescued[1]['document']['body']['Captured']['text'] == 'xy'
+                assert not rescued[1]['view'].get('extra', {}).get('hidden', False)
+                assert a.read_bytes() == b'first'
+        print('Tab close targets, cancelled discard, split focus and detached rescue OK', flush=True)
+        return
+
     if os.environ.get('NISABA_TEST_MENU_ONLY'):
         f10, right, down = 0xffc7, 0xff53, 0xff54
         for child in (False, True):
@@ -1700,7 +1840,12 @@ def panes_check(formats_only=False, tools_only=False, actions_only=False, recove
         print('Streamed split, shared history, window, restoration and byte comparison OK', path.stat().st_size, flush=True)
 
 
-if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['MENU', 'DISPLAY', 'OPEN']):
+if os.environ.get('NISABA_TEST_RESIZE_ONLY'):
+    panes_check()
+    sys.exit(0)
+
+
+if any(os.environ.get('NISABA_TEST_'+name+'_ONLY') for name in ['MENU', 'DISPLAY', 'OPEN', 'TAB_CLOSE']):
     panes_check()
     sys.exit(0)
 

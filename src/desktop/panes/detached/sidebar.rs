@@ -19,6 +19,7 @@ pub(in crate::panes) struct Sidebar {
     notice: String,
     neutral: bool,
     add_hint: String,
+    min_content: f32,
 }
 
 impl EventEmitter<Event> for Sidebar {}
@@ -42,6 +43,7 @@ impl Sidebar {
             notice: String::new(),
             neutral: false,
             add_hint: String::new(),
+            min_content: panel::MIN_CONTENT,
         }
     }
 
@@ -139,10 +141,17 @@ impl Sidebar {
         cx.emit(Event::FocusEditor);
     }
 
-    pub(super) fn set_style(&mut self, neutral: bool, add_hint: String, cx: &mut Context<Self>) {
-        if self.neutral != neutral || self.add_hint != add_hint {
+    pub(super) fn set_style(
+        &mut self,
+        neutral: bool,
+        add_hint: String,
+        min_content: f32,
+        cx: &mut Context<Self>,
+    ) {
+        if self.neutral != neutral || self.add_hint != add_hint || self.min_content != min_content {
             self.neutral = neutral;
             self.add_hint = add_hint;
+            self.min_content = min_content;
             cx.notify();
         }
     }
@@ -190,11 +199,19 @@ impl Host for Sidebar {
         &self.workspace
     }
 
+    fn tree_mut(&mut self) -> &mut Workspace {
+        &mut self.workspace
+    }
+
+    fn min_content(&self) -> f32 {
+        self.min_content
+    }
+
     fn active_path(&self) -> Option<&Path> {
         self.current.as_deref()
     }
 
-    fn scrolled(&mut self, cx: &mut Context<Self>) {
+    fn layout_changed(&mut self, cx: &mut Context<Self>) {
         cx.emit(Event::Changed);
     }
 

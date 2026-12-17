@@ -569,7 +569,7 @@ impl Editor {
         Ok(())
     }
 
-    fn remove_side(&mut self) {
+    pub(super) fn remove_side(&mut self) {
         self.views.peers.retain(|v| v.detached);
         for t in &mut self.tabs {
             t.views.split = None;
