@@ -1,12 +1,12 @@
 # nisaba user guide
 
-nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. Start with [installation and checksum verification](Installation.md) for [Windows preview 0.1.0-preview.6](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.6).
+nisaba edits local text files and shows structured views of CSV, TSV, Markdown and JSON. Start with [installation and checksum verification](Installation.md) for [Windows preview 0.1.0-preview.7](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.7).
 
 **Use copies of trusted, non-sensitive files.** The editor can overwrite files. [Recovery](Recovery.md) can store unsaved text and paths locally in plain text. The preview uses unsigned installers and manual updates.
 
-## New in preview 6
+## New in preview 7
 
-In [CSV and TSV tables](CSV-and-TSV.md#read-column-headings), the default headings now show both the number and the letters of each column, from `1(A)` and `2(B)` through `26(Z)`, `27(AA)` and beyond. Scrolling sideways keeps the original numbers. If you choose **Edit → Toggle table header** to use the first row as headings, only blank or missing names get the default labels.
+In File Explorer, right-click a file and choose **Open with → nisaba** to open it once. Setup leaves your default apps unchanged. To [make nisaba the default for a file type](Installation.md#open-a-file-once-or-set-a-default-app), click **Choose default apps in Windows Settings** on the last setup screen or open **Settings → Apps → Default apps** later.
 
 ## Display language and scrolling
 
@@ -15,6 +15,7 @@ In [CSV and TSV tables](CSV-and-TSV.md#read-column-headings), the default headin
 
 ## Working with files and panes
 
+- [Read CSV and TSV column headings](CSV-and-TSV.md#read-column-headings). The default labels pair numbers and letters, from `1(A)` through `26(Z)`, `27(AA)` and beyond. Choose **Edit → Toggle table header** to use the first row as headings and keep numbered labels for blank or missing names.
 - [Open a text file as a table](CSV-and-TSV.md#detect-tables-in-text-files). nisaba detects CSV and TSV data in `.txt` files and files without an extension.
 - [Scroll through a large file](Large-files.md#scroll-through-a-large-file) or press **Ctrl+G** to jump to a line in the text loaded so far.
 - [Scroll a pane horizontally](Files-and-windows.md#horizontal-scrolling). Drag the bar under long lines, Markdown tables, JSON trees, tab strips or search results. Other panes stay in place.

@@ -17,6 +17,8 @@ SetCompressor /SOLID lzma
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\nisaba"
 !define LINK "$SMPROGRAMS\nisaba.lnk"
 
+!include associations.nsh
+
 !define MUI_ICON "${PAYLOAD}/nisaba.ico"
 !define MUI_UNICON "${PAYLOAD}/nisaba.ico"
 Name "nisaba (${ARCH})"
@@ -30,6 +32,8 @@ VIAddVersionKey "LegalCopyright" "Copyright Tokyo Rights Service Inc. and nisaba
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_LINK "$(ChooseDefaults)"
+!define MUI_FINISHPAGE_LINK_LOCATION "ms-settings:defaultapps?registeredAppUser=nisaba"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -38,6 +42,10 @@ VIAddVersionKey "LegalCopyright" "Copyright Tokyo Rights Service Inc. and nisaba
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "Korean"
 
+LangString ChooseDefaults ${LANG_ENGLISH} "Choose default apps in Windows Settings"
+LangString ChooseDefaults ${LANG_JAPANESE} "Windows の設定で既定のアプリを選ぶ"
+LangString ChooseDefaults ${LANG_SIMPCHINESE} "在 Windows 设置中选择默认应用"
+LangString ChooseDefaults ${LANG_KOREAN} "Windows 설정에서 기본 앱 선택"
 LangString WrongCPU ${LANG_ENGLISH} "This installer requires ${ARCH} Windows. Choose the download for your PC."
 LangString WrongCPU ${LANG_JAPANESE} "このインストーラーは ${ARCH} 版 Windows 専用です。お使いの PC に合う版を選んでください。"
 LangString WrongCPU ${LANG_SIMPCHINESE} "此安装程序仅适用于 ${ARCH} 版 Windows。请选择与电脑匹配的版本。"
@@ -76,12 +84,16 @@ Function un.onInit
 FunctionEnd
 
 ; Only manage this allowlist. User documents and settings are never installer files.
-!macro Files action
+!macro Payload action
   !insertmacro ${action} "nisaba.exe" "$INSTDIR\nisaba.exe"
   !insertmacro ${action} "ARTWORK.md" "$INSTDIR\ARTWORK.md"
   !insertmacro ${action} "THIRD-PARTY-NOTICES.txt" "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   !insertmacro ${action} "LICENSE" "$INSTDIR\LICENSE"
   !insertmacro ${action} "nisaba.lnk" "${LINK}"
+!macroend
+
+!macro Files action
+  !insertmacro Payload ${action}
   !insertmacro ${action} "Uninstall.exe" "$INSTDIR\Uninstall.exe"
 !macroend
 
@@ -136,6 +148,7 @@ FunctionEnd
     Push "${type}"
   ${EndIf}
   Push "${name}"
+  Push "${KEY}"
   ClearErrors
 !macroend
 
@@ -185,6 +198,7 @@ Section "nisaba"
   ${OrIf} $1 != $INSTDIR
     Goto collision
   ${EndIf}
+  !insertmacro CheckAssociations
   !insertmacro Files Check
 
   InitPluginsDir
@@ -218,32 +232,36 @@ Section "nisaba"
   !insertmacro SetValue DWORD "NoModify" 1
   !insertmacro SetValue DWORD "NoRepair" 1
   !insertmacro Files Record
+  !insertmacro SetValue Str "AssociationOwner" "$INSTDIR\nisaba.exe"
+  !insertmacro Associations AddAssociation
   StrCpy $9 0
   Goto finish_registry
 
   registry_failed:
     StrCpy $9 1
   finish_registry:
-    Pop $7
-    ${If} $7 == ""
+    Pop $R0 ; Registry path. The value name can be empty.
+    ${If} $R0 == ""
       ${If} $9 == 0
         Goto done
       ${EndIf}
+      !insertmacro PruneAssociations
       EnumRegValue $8 HKCU "${KEY}" 0
       ${If} $8 == ""
         DeleteRegKey /ifempty HKCU "${KEY}"
       ${EndIf}
       Goto rollback
     ${EndIf}
+    Pop $7
     Pop $8
     Pop $6
     ${If} $9 == 1
       ${If} $8 == "Absent"
-        DeleteRegValue HKCU "${KEY}" "$7"
+        DeleteRegValue HKCU "$R0" "$7"
       ${ElseIf} $8 == "DWORD"
-        WriteRegDWORD HKCU "${KEY}" "$7" $6
+        WriteRegDWORD HKCU "$R0" "$7" $6
       ${Else}
-        WriteRegStr HKCU "${KEY}" "$7" "$6"
+        WriteRegStr HKCU "$R0" "$7" "$6"
       ${EndIf}
     ${EndIf}
     Goto finish_registry
@@ -259,6 +277,7 @@ Section "nisaba"
     MessageBox MB_OK|MB_ICONSTOP "$(Failed)" /SD IDOK
     Abort
   done:
+    !insertmacro NotifyAssociations
 SectionEnd
 
 !macro Remove name path
@@ -276,7 +295,15 @@ SectionEnd
 
 Section "Uninstall"
   SetOutPath "$TEMP"
-  !insertmacro Files Remove
+  ; Keep the uninstaller and ownership record until deregistration succeeds.
+  !insertmacro Payload Remove
+  ReadRegStr $2 HKCU "${KEY}" "AssociationOwner"
+  ${If} $2 == "$INSTDIR\nisaba.exe"
+    !insertmacro Associations RemoveAssociation
+    !insertmacro PruneAssociations
+    !insertmacro NotifyAssociations
+  ${EndIf}
+  !insertmacro Remove "Uninstall.exe" "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKCU "${KEY}"
   RMDir "$INSTDIR"
   Goto done

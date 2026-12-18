@@ -2,6 +2,8 @@
 
 ## Open a file
 
+On Windows, right-click a file in File Explorer and choose **Open with → nisaba**. To open files of that type by double-clicking them, [choose nisaba as the default app](Installation.md#open-a-file-once-or-set-a-default-app).
+
 Drop files and folders into either the main window or a separate window. Folders become roots in that window’s sidebar. Existing tabs keep unsaved edits. Starting nisaba again with the same settings directory sends paths to the main window over an authenticated local connection. Close an active dialog or finish composing text to let a pending request through.
 
 Press **Ctrl+O** to open a file or **Ctrl+N** for a new note. When the format is ambiguous, open **View → Document format**. The file type determines which views are available. Selecting a format changes how nisaba interprets the current text.

@@ -44,7 +44,7 @@ def app_info():
             "LSItemContentTypes": types,
         }
         for name, role, types in [
-            ("Text", "Editor", ["public.plain-text", "net.daringfireball.markdown",
+            ("Text", "Editor", ["public.plain-text", "public.log", "com.apple.log",
                                 "public.json", "public.comma-separated-values-text",
                                 "public.tab-separated-values-text"]),
             ("Folder", "Viewer", ["public.folder"]),
@@ -53,10 +53,16 @@ def app_info():
     # Some systems have no predefined UTI for these text extensions.
     info["UTImportedTypeDeclarations"] = [
         {
-            "UTTypeIdentifier": APP_ID + "." + ext,
+            "UTTypeIdentifier": identifier,
             "UTTypeConformsTo": ["public.plain-text"],
-            "UTTypeTagSpecification": {"public.filename-extension": [ext]},
-        } for ext in ("jsonc", "jsonl", "ndjson")
+            "UTTypeTagSpecification": {"public.filename-extension": extensions},
+        }
+        for identifier, extensions in [
+            ("net.daringfireball.markdown", ["md", "markdown"]),
+            (APP_ID + ".jsonc", ["jsonc"]),
+            (APP_ID + ".jsonl", ["jsonl"]),
+            (APP_ID + ".ndjson", ["ndjson"]),
+        ]
     ]
     info["CFBundleDocumentTypes"][0]["LSItemContentTypes"].extend(
         item["UTTypeIdentifier"] for item in info["UTImportedTypeDeclarations"]

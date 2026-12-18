@@ -12,10 +12,10 @@ In a development shell, point `NISABA_STATE_DIR` at a fresh local directory to i
 
 ## Optional desktop integration
 
-Explorer and Finder integration is optional. The development helpers leave your default applications unchanged. Registration has been tested with simulated system settings. Native menu testing is pending.
+The [Windows installer](Installation.md#open-a-file-once-or-set-a-default-app) registers ten file extensions for **Open with** and **Default apps**. On macOS, the development app bundle declares its document types. The extra Explorer command and Finder service below are optional. Your default apps stay unchanged until you choose one.
 
 - On Windows, run `./tools/windows-shell.ps1 Install -Executable ./builds/nisaba-windows-arm64-dev.exe -WhatIf` from PowerShell to preview registration. Replace the executable path with your own and omit `-WhatIf` to install. Use `Status`, `Update` or `Uninstall` with the same path. Uninstall before moving the executable. The program path cannot contain a percent sign. The [Explorer helper](https://github.com/tokyo-rights-service/nisaba/blob/main/tools/windows-shell.ps1) adds a command to open a file in nisaba and Open with entries for common text formats.
-- On Apple Silicon with Python 3 and the Xcode command line tools, use `python3 tools/macos/shell.py bundle target/debug/nisaba ./nisaba.app` to make an ad hoc signed development app. After placing the app, run `python3 tools/macos/shell.py install /Applications/nisaba.app` with its actual path to add a command for opening files in nisaba under Finder’s Services menu. Repeat to update the service. Use `uninstall` with the same path before moving or deleting the app.
+- On Apple Silicon with Python 3 and the Xcode command line tools, use `python3 tools/macos/shell.py bundle target/debug/nisaba ./nisaba.app` to make an ad hoc signed development app. In Finder, use **Open With** to open a file once. Use **Get Info → Open with → nisaba → Change All** to make nisaba the default for that type. For the separate service, run `python3 tools/macos/shell.py install /Applications/nisaba.app` with its actual path to add a command for opening files in nisaba under Finder’s Services menu. Repeat to update the service. Use `uninstall` with the same path before moving or deleting the app.
 
 ## Verify
 
@@ -80,12 +80,14 @@ With the WSL environment above, the Rust documentation component (including COPY
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/nisaba"
 bash packaging/windows/package.sh arm64
 bash packaging/windows/package.sh x64
-cd builds/0.1.0-preview.6
+cd builds/0.1.0-preview.7
 cat *.exe.sha256 > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
 Review the [artwork terms](https://github.com/tokyo-rights-service/nisaba/blob/main/ARTWORK.md) before distributing a build. The software and the brand artwork have separate terms.
+
+To test [file registration](https://github.com/tokyo-rights-service/nisaba/blob/main/tests/windows-associations.ps1), use a fresh, disposable Windows account and 64-bit PowerShell. Run `.\tests\windows-associations.ps1 -Installer <path-to-setup.exe> -DisposableUser` from the repository root with the installer for that PC. This test runs the real installer and uninstaller and checks for conflicts, missing entries, changes to existing defaults and leftover registrations.
 
 ## Publish a release
 

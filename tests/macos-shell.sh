@@ -49,10 +49,23 @@ with TemporaryDirectory() as tmp:
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     assert (app / "Contents/MacOS/nisaba").read_bytes() == binary.read_bytes()
     assert info["CFBundleExecutable"] == "nisaba"
-    assert all(d["LSHandlerRank"] == "Alternate" for d in info["CFBundleDocumentTypes"])
-    types = {t for d in info["CFBundleDocumentTypes"] for t in d["LSItemContentTypes"]}
-    assert {"public.folder", "public.plain-text", "public.json",
-            "public.tab-separated-values-text", "public.comma-separated-values-text"} <= types
+    documents = info["CFBundleDocumentTypes"]
+    assert all(d["LSHandlerRank"] == "Alternate" for d in documents)
+    roles = {t: d["CFBundleTypeRole"] for d in documents for t in d["LSItemContentTypes"]}
+    assert roles["public.folder"] == "Viewer"
+    for uti in ("public.plain-text", "public.log", "com.apple.log", "public.json",
+                "public.tab-separated-values-text", "public.comma-separated-values-text"):
+        assert roles[uti] == "Editor"
+    imported = {}
+    for item in info["UTImportedTypeDeclarations"]:
+        assert "public.plain-text" in item["UTTypeConformsTo"]
+        uti = item["UTTypeIdentifier"]
+        assert roles[uti] == "Editor"
+        for ext in item["UTTypeTagSpecification"]["public.filename-extension"]:
+            imported[ext] = uti
+    assert imported["md"] == imported["markdown"] == "net.daringfireball.markdown"
+    for ext in ("jsonc", "jsonl", "ndjson"):
+        assert imported[ext] == shell.APP_ID + "." + ext
     service = home / "Library/Services" / shell.SERVICE_NAME
     assert not service.exists()
     shell.manage_service("install", app)
@@ -86,5 +99,5 @@ with TemporaryDirectory() as tmp:
     for action in ("install", "uninstall"):
         rejected(shell.manage_service, action, app)
     assert service.is_symlink() and app.is_dir()
-    print("macOS development bundle, Finder plist, isolated install/update/remove and conflicts OK")
+    print("macOS document roles, Finder plist, isolated install/update/remove and conflicts OK")
 PY

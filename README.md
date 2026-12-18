@@ -8,22 +8,22 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## Windows preview
 
-[Version 0.1.0-preview.6](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.6) adds numbered column headings for CSV and TSV tables. Choose the installer for your processor. Setup uses your Windows display language when supported.
+[Version 0.1.0-preview.7](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.7) adds nisaba to **Open with** and **Default apps** for ten file extensions. Choose the installer for your processor. Setup uses your Windows display language when supported.
 
 | Computer | Installer |
 | --- | --- |
-| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/nisaba-0.1.0-preview.6-windows-x64-setup.exe) |
-| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/nisaba-0.1.0-preview.6-windows-arm64-setup.exe) |
+| 64-bit Windows on Intel or AMD | [Download x64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-windows-x64-setup.exe) |
+| Windows on Arm | [Download ARM64](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-windows-arm64-setup.exe) |
 
-Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.6/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
+Both installers are **unsigned**. Windows may warn about an unknown publisher or block installation. Keep Windows protections enabled. Check the [SHA-256 checksums](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/SHA256SUMS), run setup, then start **nisaba** from the Start menu. Updates are manual. See [installation and removal](wiki/Installation.md) for the steps and tested platforms.
 
 **Try the preview with disposable copies of non-sensitive files.** Saving can overwrite the original. Keep backups and avoid simultaneous writes from another program. Experimental [session recovery](wiki/Recovery.md) stores unsaved text and paths locally in plain text by default. Saved macros can also contain text you typed or pasted.
 
-## New in preview 6
+## New in preview 7
 
-[CSV and TSV column headings](wiki/CSV-and-TSV.md#read-column-headings) now pair each column number with its letter code, starting at `1(A)` and `2(B)`. Scroll right past `26(Z)` to find `27(AA)`. The numbers stay tied to the original columns in **Split** and **Table** views.
+Right-click a file in File Explorer and choose **Open with → nisaba**. Setup registers nisaba for your Windows account and leaves your default apps unchanged.
 
-If you use the first row as a header, nisaba keeps your column names and shows the numbered labels only for blank or missing headings. These labels never change the file.
+To open a file type in nisaba whenever you double-click it, click **Choose default apps in Windows Settings** on the last setup screen. You can also [set or change the default](wiki/Installation.md#open-a-file-once-or-set-a-default-app) later. For example, choose nisaba for `.tsv` and keep your current app for `.csv`.
 
 ## Display language and scrolling
 
@@ -32,6 +32,7 @@ If you use the first row as a header, nisaba keeps your column names and shows t
 
 ## Working with files and panes
 
+- [CSV and TSV column headings](wiki/CSV-and-TSV.md#read-column-headings) pair each column number with its letter code, from `1(A)` through `26(Z)`, `27(AA)` and beyond. If you use the first row as a header, only blank or missing names get numbered labels.
 - Open a `.txt` file or a file without an extension. If nisaba [detects CSV or TSV](wiki/CSV-and-TSV.md#detect-tables-in-text-files), the table opens alongside the source. You can change the format under **View → Document format**.
 - [Scroll through large files](wiki/Large-files.md#scroll-through-a-large-file) or press **Ctrl+G** to jump to a line in the text loaded so far.
 - [Scroll horizontally](wiki/Files-and-windows.md#horizontal-scrolling) through long lines, wide Markdown tables, JSON trees, tabs and search results. Each pane scrolls independently in both the main window and separate windows.
