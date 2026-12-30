@@ -40,7 +40,7 @@
         <h1>写文章，<br><span>改表格。</span></h1>
         <p class="intro">nisaba 是一款免费开源的文本编辑器。撰写草稿、修改 CSV 中的一个单元格、预览 Markdown 页面，都可以直接在电脑上完成，即使离线也能使用。</p>
         <div class="actions">
-          <a href="#download" class="button">下载 Windows 版 <span aria-hidden="true">↓</span></a>
+          <a href="#download" class="button">下载预览版 <span aria-hidden="true">↓</span></a>
           <a href="guide-zh-CN.html">查看使用指南 <span aria-hidden="true">→</span></a>
         </div>
         <p class="meta">预览版 · 支持 4 种语言 · x64 / ARM64</p>
@@ -89,14 +89,20 @@
       <div class="download-grid">
         <div>
           <span class="kicker">v0.1.0-preview.7</span>
-          <h2>Windows 预览版</h2>
-          <p>在文件资源管理器的“打开方式”中选择 nisaba，也可以<a href="guide-zh-CN.html#open-with">按扩展名将其设为默认应用</a>。</p>
+          <h2>Mac 和 Windows 预览版</h2>
+          <p><b>Mac</b> · 已使用 Developer ID 签名并通过 Apple 公证。打开 DMG，将 nisaba 拖到“应用程序”文件夹。请手动更新。</p>
+          <p><b>Windows</b> · 在文件资源管理器的“打开方式”中选择 nisaba，也可以<a href="guide-zh-CN.html#open-with">按扩展名将其设为默认应用</a>。</p>
           <p>在 Windows 的“设置”→“系统”→“系统信息”中查看“系统类型”。基于 x64 的处理器请选择 x64，基于 Arm 的处理器请选择 ARM64。</p>
           <p>应用和安装程序均支持简体中文、日语、英语和韩语。<a href="guide-zh-CN.html#language">更改显示语言</a>后，所有窗口都会同步切换。</p>
-          <p>CSV 和 TSV 的<a href="guide-zh-CN.html#table">列标题</a>同时显示编号和字母，如 1(A)、2(B)、…、26(Z)、27(AA)。Mac 版和正式版正在准备中。</p>
+          <p>CSV 和 TSV 的<a href="guide-zh-CN.html#table">列标题</a>同时显示编号和字母，如 1(A)、2(B)、…、26(Z)、27(AA)。</p>
         </div>
         <div>
           <dl>
+            <div id="macos">
+              <dt>macOS</dt>
+              <dd>Apple Silicon · <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64.dmg.sha256" aria-label="macOS SHA-256">SHA-256</a></dd>
+              <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64.dmg" aria-label="macOS Apple Silicon · DMG">DMG <span aria-hidden="true">↓</span></a></dd>
+            </div>
             <div id="x64">
               <dt>Windows x64 <small hidden>✦ 推荐此电脑使用</small></dt>
               <dd>Intel 或 AMD 处理器</dd>
@@ -108,11 +114,11 @@
               <dd><a class="button" href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-windows-arm64-setup.exe" aria-label="下载 Windows 版 · arm64">EXE <span aria-hidden="true">↓</span></a></dd>
             </div>
           </dl>
-          <p class="files"><a href="https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.7">发行说明 <span aria-hidden="true">↗</span></a> <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/SHA256SUMS">SHA-256 校验和 <span aria-hidden="true">↓</span></a></p>
+          <p class="files"><a href="https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.7">发行说明 <span aria-hidden="true">↗</span></a> <a href="https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/SHA256SUMS">Windows SHA-256 校验和 <span aria-hidden="true">↓</span></a></p>
         </div>
       </div>
       <aside>
-        <p>安装程序尚未签名，Windows 可能会显示警告或阻止安装。请保持 Windows 安全防护开启。</p>
+        <p>Windows 安装程序尚未签名，Windows 可能会显示警告或阻止安装。请保持 Windows 安全防护开启。</p>
         <p>请使用可信、不含敏感信息的测试文件副本试用。 请手动更新。 <a href="guide-zh-CN.html#install">安装与更新 <span aria-hidden="true">→</span></a></p>
       </aside>
     </section>

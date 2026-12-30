@@ -49,6 +49,11 @@ with TemporaryDirectory() as tmp:
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     assert (app / "Contents/MacOS/nisaba").read_bytes() == binary.read_bytes()
     assert info["CFBundleExecutable"] == "nisaba"
+    assert info["CFBundleIdentifier"] == "jp.tokyorightsservice.nisaba.dev"
+    release = shell.app_info(shell.RELEASE_ID)
+    assert release["CFBundleIdentifier"] == "jp.tokyorightsservice.nisaba"
+    assert b"nisaba.dev" not in plistlib.dumps(release)
+    assert shell.RELEASE_ID + ".jsonc" in release["CFBundleDocumentTypes"][0]["LSItemContentTypes"]
     documents = info["CFBundleDocumentTypes"]
     assert all(d["LSHandlerRank"] == "Alternate" for d in documents)
     roles = {t: d["CFBundleTypeRole"] for d in documents for t in d["LSItemContentTypes"]}

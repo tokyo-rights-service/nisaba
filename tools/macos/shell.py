@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
-APP_ID = "jp.tokyorightsservice.nisaba.dev"
+RELEASE_ID = "jp.tokyorightsservice.nisaba"
+APP_ID = RELEASE_ID + ".dev"
 SERVICE_ID = APP_ID + ".finder"
 SERVICE_NAME = SERVICE_ID + ".service"
 
@@ -33,8 +34,8 @@ def bundle_info(identifier, executable):
     }
 
 
-def app_info():
-    info = bundle_info(APP_ID, "nisaba")
+def app_info(identifier=APP_ID):
+    info = bundle_info(identifier, "nisaba")
     info["NSHighResolutionCapable"] = True
     info["CFBundleDocumentTypes"] = [
         {
@@ -59,9 +60,9 @@ def app_info():
         }
         for identifier, extensions in [
             ("net.daringfireball.markdown", ["md", "markdown"]),
-            (APP_ID + ".jsonc", ["jsonc"]),
-            (APP_ID + ".jsonl", ["jsonl"]),
-            (APP_ID + ".ndjson", ["ndjson"]),
+            (identifier + ".jsonc", ["jsonc"]),
+            (identifier + ".jsonl", ["jsonl"]),
+            (identifier + ".ndjson", ["ndjson"]),
         ]
     ]
     info["CFBundleDocumentTypes"][0]["LSItemContentTypes"].extend(

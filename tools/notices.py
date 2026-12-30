@@ -1,4 +1,4 @@
-"""Generate the Windows desktop notices from the locked, cached Cargo graph."""
+"""Generate desktop notices from the locked, cached Cargo graph."""
 import argparse
 import html
 import os
@@ -7,7 +7,8 @@ import re
 import subprocess
 
 LICENSES = Path(__file__).resolve().parents[1] / "packaging/licenses"
-TARGETS = ("aarch64-pc-windows-gnullvm", "x86_64-pc-windows-gnullvm")
+MAC = "aarch64-apple-darwin"
+TARGETS = (MAC, "aarch64-pc-windows-gnullvm", "x86_64-pc-windows-gnullvm")
 # These crates do not ship their upstream license texts in the archive.
 SUPPLEMENTS = {
     "accesskit-0.24.1": "accesskit.txt",
@@ -21,6 +22,12 @@ SUPPLEMENTS = {
     "svg_fmt-0.4.5": "svg_fmt.txt",
     "taffy-0.16.1": "taffy.txt",
 }
+MAC_SUPPLEMENTS = {"accesskit_macos-0.26.3": "accesskit.txt"}
+for line in (LICENSES / "apple-bindings.txt").read_text().splitlines():
+    match = re.match(r"^(\S+) v([0-9.]+)  .*\bMIT\b", line)
+    if match:
+        MAC_SUPPLEMENTS[f"{match[1]}-{match[2]}"] = "apple-bindings.txt"
+
 # Additional notices inside source files. Line numbers are inclusive.
 SOURCE_NOTICES = {
     "color_quant-1.1.0": [("src/lib.rs", 1, 51)],
@@ -59,6 +66,9 @@ def crate_notices(root):
     for path in sorted(root.iterdir()):
         if path.is_file() and DOCUMENT.match(path.name):
             yield path.name, read(path)
+    if root.name in MAC_SUPPLEMENTS:
+        path = LICENSES / MAC_SUPPLEMENTS[root.name]
+        yield path.name, read(path)
     if root.name in SUPPLEMENTS:
         path = LICENSES / SUPPLEMENTS[root.name]
         yield path.name, read(path)
@@ -78,7 +88,8 @@ def main():
     args = parser.parse_args()
     registry = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry/src"
     tree = subprocess.check_output([
-        "cargo", "tree", "--locked", "--offline", "--target", args.target, "--features", "desktop",
+        "cargo", "tree", "--locked", "--offline", "--target", args.target, "--features",
+        "desktop,gpui_platform/runtime_shaders" if args.target == MAC else "desktop",
         "--edges", "normal", "--prefix", "none", "--format", "{p}|{l}",
     ], text=True)
     sections = {}
@@ -91,6 +102,9 @@ def main():
 
     packages = {line.removesuffix(" (*)") for line in tree.splitlines()}
     reviewed = set(SUPPLEMENTS) | set(SOURCE_NOTICES) | {"regex-syntax-0.8.12"}
+    if args.target == MAC:
+        reviewed -= {"accesskit_windows-0.34.0", "sha1_smol-1.0.1"}
+        reviewed.update(MAC_SUPPLEMENTS)
     for line in sorted(packages):
         package, license_id = line.split("|", 1)
         name, version = package.split()[:2]
@@ -111,8 +125,9 @@ def main():
         raise SystemExit(f"Review outdated notices for: {', '.join(sorted(reviewed))}")
     for name, text in rust_notices():
         add(name, text)
-    for filename in ("LLVM.txt", "COPYING.MinGW-w64-runtime.txt", "COPYING.winpthreads.txt", "NSIS.txt"):
-        add(filename, read(LICENSES / filename))
+    if args.target != MAC:
+        for filename in ("LLVM.txt", "COPYING.MinGW-w64-runtime.txt", "COPYING.winpthreads.txt", "NSIS.txt"):
+            add(filename, read(LICENSES / filename))
     for path in args.extra:
         add(path.name, read(path))
 

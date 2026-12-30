@@ -1,4 +1,8 @@
-# Windows third-party notices
+# Desktop third-party notices
+
+The [macOS package script](../macos/README.md) generates notices for `aarch64-apple-darwin` and includes them in the app. The pinned crate versions and upstream MIT license for Apple bindings are in [apple-bindings.txt](apple-bindings.txt).
+
+## Windows
 
 Run `python3 tools/notices.py aarch64-pc-windows-gnullvm --output builds/arm64/THIRD-PARTY-NOTICES.txt` from the repository root with the release toolchain. For x64 use `x86_64-pc-windows-gnullvm` and a separate output directory. The script reads the cached Cargo sources after the build and the toolchain's Rust documentation. It runs offline and requires Python 3.9 or newer. Include the resulting UTF-8 file alongside `LICENSE` and `ARTWORK.md`.
 
@@ -11,7 +15,7 @@ These crate archives omit their upstream license texts. Where the upstream offer
 | Local file | Packages | Upstream source |
 | --- | --- | --- |
 | accesskit.txt | accesskit 0.24.1 | [MIT](https://github.com/AccessKit/accesskit/blob/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-MIT) and [Chromium](https://github.com/AccessKit/accesskit/blob/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE.chromium), including source file attributions |
-| accesskit.txt | accesskit_consumer 0.38.0, accesskit_windows 0.34.0 | [MIT](https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT) and [Chromium](https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium) |
+| accesskit.txt | accesskit_consumer 0.38.0, accesskit_windows 0.34.0, accesskit_macos 0.26.3 | [MIT](https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT) and [Chromium](https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium) |
 | lyon.txt | lyon_geom 1.0.20, lyon_path 1.0.19 | [Geometry](https://github.com/nical/lyon/blob/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT) and [path](https://github.com/nical/lyon/blob/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT) |
 | profiling.txt | profiling 1.0.18, profiling-procmacros 1.0.18 | [profiling](https://github.com/aclysma/profiling/blob/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT) |
 | seahash.txt | seahash 4.1.0 | [The direct follow-up commit adding the missing MIT text](https://gitlab.redox-os.org/redox-os/seahash/-/blob/3088c5c912b70b586d27bf553fbe964e025a2c89/LICENSE), with authors from Cargo.toml |

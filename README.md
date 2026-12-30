@@ -6,6 +6,12 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ![nisaba showing a Japanese bakery's production plan in a TSV table](site/screens/standard-menu.png)
 
+## macOS preview · Apple Silicon
+
+[Download 0.1.0-preview.7 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64.dmg.sha256)
+
+Signed with the Developer ID of Tokyo Rights Service KK. and notarized by Apple. Open the DMG and drag **nisaba** to Applications. Updates are manual.
+
 ## Windows preview
 
 [Version 0.1.0-preview.7](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.7) adds nisaba to **Open with** and **Default apps** for ten file extensions. Choose the installer for your processor. Setup uses your Windows display language when supported.

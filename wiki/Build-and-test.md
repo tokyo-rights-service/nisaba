@@ -10,6 +10,10 @@ cargo run --locked --features desktop --bin nisaba -- notes.md data.tsv example.
 
 In a development shell, point `NISABA_STATE_DIR` at a fresh local directory to isolate test settings and recovery records from your usual profile. The editor supports [four display languages](Settings-and-shortcuts.md#change-the-display-language). Install fonts covering Japanese, Simplified Chinese and Korean to check the interface. The intended macOS modifier is Command where this guide shows Ctrl.
 
+## macOS distribution
+
+Follow the [Apple Silicon packaging instructions](https://github.com/tokyo-rights-service/nisaba/blob/main/packaging/macos/README.md) to sign the app and DMG with Developer ID, submit to Apple for notarization and verify the result.
+
 ## Optional desktop integration
 
 The [Windows installer](Installation.md#open-a-file-once-or-set-a-default-app) registers ten file extensions for **Open with** and **Default apps**. On macOS, the development app bundle declares its document types. The extra Explorer command and Finder service below are optional. Your default apps stay unchanged until you choose one.
