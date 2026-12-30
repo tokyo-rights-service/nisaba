@@ -20,8 +20,9 @@ if [[ -e $output || -e $output.sha256 ]]; then
 fi
 
 # GPUI compiles the embedded shaders at runtime with the system Metal framework.
+features=desktop,gpui_platform/runtime_shaders
 package=$(cargo pkgid --locked -p nisaba)
-badge=$(cargo build --locked --release --target "$target" --features desktop,gpui_platform/runtime_shaders --bin nisaba \
+badge=$(cargo build --locked --release --target "$target" --features "$features" --bin nisaba \
     --message-format=json-render-diagnostics | python3 -c '
 import json, sys
 for item in map(json.loads, sys.stdin):
@@ -29,6 +30,13 @@ for item in map(json.loads, sys.stdin):
         print(item["out_dir"] + "/nisaba-badge.png")
 ' "$package")
 [[ -s $badge ]] || { echo "Missing application badge" >&2; exit 1; }
+# Without font-kit GPUI silently uses NoopTextSystem, even in a GUI build.
+apple_features=$(cargo tree --locked --offline --target "$target" --features "$features" \
+    --edges normal --invert gpui_platform_apple --depth 0 --format '{f}')
+if [[ ,$apple_features, != *,font-kit,* ]]; then
+    echo "Missing GPUI font-kit support. macOS would display no text." >&2
+    exit 1
+fi
 binary=target/$target/release/nisaba
 [[ $(lipo -archs "$binary") == arm64 ]]
 mkdir -p builds

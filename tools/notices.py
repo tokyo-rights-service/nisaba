@@ -22,7 +22,11 @@ SUPPLEMENTS = {
     "svg_fmt-0.4.5": "svg_fmt.txt",
     "taffy-0.16.1": "taffy.txt",
 }
-MAC_SUPPLEMENTS = {"accesskit_macos-0.26.3": "accesskit.txt"}
+MAC_SUPPLEMENTS = {
+    "accesskit_macos-0.26.3": "accesskit.txt",
+    "pathfinder_geometry-0.5.1": "pathfinder.txt",
+    "pathfinder_simd-0.5.7": "pathfinder.txt",
+}
 for line in (LICENSES / "apple-bindings.txt").read_text().splitlines():
     match = re.match(r"^(\S+) v([0-9.]+)  .*\bMIT\b", line)
     if match:

@@ -12,6 +12,7 @@ objc2-app-kit v0.2.2  MIT
 objc2-app-kit v0.3.2  Zlib OR Apache-2.0 OR MIT
 objc2-core-foundation v0.3.2  Zlib OR Apache-2.0 OR MIT
 objc2-core-graphics v0.3.2  Zlib OR Apache-2.0 OR MIT
+objc2-core-text v0.3.2  Zlib OR Apache-2.0 OR MIT
 objc2-core-video v0.3.2  Zlib OR Apache-2.0 OR MIT
 objc2-encode v4.1.0  MIT
 objc2-foundation v0.2.2  MIT
