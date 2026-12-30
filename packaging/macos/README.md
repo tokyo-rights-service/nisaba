@@ -17,6 +17,8 @@ export NISABA_NOTARY_PROFILE='profile-name'
 bash packaging/macos/package.sh --sign "$NISABA_APP_IDENTITY"
 ```
 
+For a packaging-only revision of an existing release, set `export NISABA_MAC_REVISION=2` before building and use the resulting `-r2.dmg` filename below.
+
 The first step builds and signs the app and disk image. It refuses to overwrite
 an existing image or checksum. The next step submits the signed DMG to Apple.
 

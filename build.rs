@@ -1,4 +1,7 @@
 #[cfg(feature = "desktop")]
+#[path = "packaging/badge.rs"]
+mod badge;
+#[cfg(feature = "desktop")]
 #[path = "packaging/windows/resource.rs"]
 mod windows_resource;
 
@@ -6,13 +9,22 @@ use std::{env, fs, path::PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
+    let target = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    if !matches!(target.as_str(), "windows" | "macos")
         || env::var_os("CARGO_FEATURE_DESKTOP").is_none()
     {
         return;
     }
-    println!("cargo:rerun-if-changed=packaging/windows/resource.rs");
+    println!("cargo:rerun-if-changed=packaging/badge.rs");
     println!("cargo:rerun-if-changed=assets/nisaba.png");
+    if target == "macos" {
+        #[cfg(feature = "desktop")]
+        badge::application_badge()
+            .save(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("nisaba-badge.png"))
+            .expect("write macOS application badge");
+        return;
+    }
+    println!("cargo:rerun-if-changed=packaging/windows/resource.rs");
     #[cfg(feature = "desktop")]
     windows_resource::icon(&PathBuf::from(env::var_os("OUT_DIR").unwrap()));
 

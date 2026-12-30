@@ -40,22 +40,9 @@ pub fn icon(out: &Path) {
     use image::{
         ExtendedColorType,
         codecs::ico::{IcoEncoder, IcoFrame},
-        imageops::{FilterType, crop_imm, resize},
+        imageops::{FilterType, resize},
     };
-    let sheet = image::open("assets/nisaba.png")
-        .expect("nisaba artwork")
-        .into_rgba8();
-    assert_eq!(
-        sheet.dimensions(),
-        (1254, 1254),
-        "check the application badge bounds"
-    );
-    let mut badge = crop_imm(&sheet, 879, 664, 307, 303).to_image();
-    for (x, y, pixel) in badge.enumerate_pixels_mut() {
-        let dx = x.abs_diff(x.clamp(71, 235)) as f32;
-        let dy = y.abs_diff(y.clamp(71, 231)) as f32;
-        pixel[3] = (255. * (71. - dx.hypot(dy)).clamp(0., 1.)) as u8;
-    }
+    let badge = crate::badge::application_badge();
     let mut frames = Vec::new();
     for side in [16, 24, 32, 48, 64, 128, 256] {
         let frame = resize(&badge, side, side, FilterType::Lanczos3);

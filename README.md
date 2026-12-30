@@ -8,7 +8,7 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## macOS preview · Apple Silicon
 
-[Download 0.1.0-preview.7 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64.dmg.sha256)
+[Download 0.1.0-preview.7 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64-r2.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64-r2.dmg.sha256)
 
 Signed with the Developer ID of Tokyo Rights Service KK. and notarized by Apple. Open the DMG and drag **nisaba** to Applications. Updates are manual.
 
