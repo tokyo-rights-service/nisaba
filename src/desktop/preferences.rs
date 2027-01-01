@@ -91,7 +91,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             language: Preference::System,
-            neutral: false,
+            neutral: cfg!(windows),
             tone: Tone::System,
             font: String::new(),
             font_size: 14,

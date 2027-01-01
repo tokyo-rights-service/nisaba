@@ -4,6 +4,39 @@ use anyhow::{Result, anyhow, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub fn valid(key: &str) -> bool {
+    let (ctrl, s) = key
+        .strip_prefix("Ctrl+")
+        .map_or((false, key), |s| (true, s));
+    let (alt, s) = s.strip_prefix("Alt+").map_or((false, s), |s| (true, s));
+    let s = s.strip_prefix("Shift+").unwrap_or(s);
+    if let Some(n) = s.strip_prefix('F')
+        && matches!(
+            n,
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12"
+        )
+    {
+        return !(alt && n == "4" || cfg!(target_os = "windows") && n == "12");
+    }
+    if !ctrl || (cfg!(target_os = "macos") && matches!(key, "Ctrl+Q" | "Ctrl+H" | "Ctrl+M")) {
+        return false;
+    }
+    if alt
+        && !cfg!(target_os = "macos")
+        && !matches!(s, "Up" | "Down" | "Left" | "Right" | "Home" | "End")
+    {
+        return false; // Preserve AltGr text.
+    }
+    if cfg!(target_os = "macos") && matches!(s, "[" | "]") {
+        return true;
+    }
+    matches!(
+        s,
+        "," | "Tab" | "Up" | "Down" | "Left" | "Right" | "Home" | "End"
+    ) || (s.len() == 1
+        && (s.as_bytes()[0].is_ascii_uppercase() || s.as_bytes()[0].is_ascii_digit()))
+}
+
 pub type Map = BTreeMap<String, Vec<String>>;
 
 const VERSION: u8 = 1;

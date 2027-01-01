@@ -16,6 +16,7 @@ pub enum Operation {
     Duplicate,
     Rename,
     Trash,
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Browse,
 }
 
@@ -348,28 +349,21 @@ fn trash(target: &Target) -> Result<()> {
 
 #[cfg(target_os = "macos")]
 fn trash(target: &Target) -> Result<()> {
-    use objc2_foundation::{NSFileManager, NSURL};
-    let url = if target.dir {
-        NSURL::from_directory_path(&target.path)
-    } else {
-        NSURL::from_file_path(&target.path)
+    unsafe extern "C" {
+        fn nisaba_trash(path: *const std::ffi::c_char) -> bool;
     }
-    .context(tr!(
-        "ごみ箱へ移動できない名前です",
-        "This name prevents moving the item to the trash",
-        "此名称无法移至回收站",
-        "휴지통으로 이동할 수 없는 이름입니다"
-    ))?;
-    NSFileManager::defaultManager()
-        .trashItemAtURL_resultingItemURL_error(&url, None)
-        .map_err(|_| {
-            anyhow::anyhow!(tr!(
-                "ごみ箱へ移動できません",
-                "Could not move the item to the trash",
-                "无法将项目移至回收站",
-                "항목을 휴지통으로 이동할 수 없습니다"
-            ))
-        })
+    let path = std::ffi::CString::new(target.path.as_os_str().as_encoded_bytes())?;
+    // SAFETY: Foundation consumes this path synchronously and does not retain the pointer.
+    ensure!(
+        unsafe { nisaba_trash(path.as_ptr()) },
+        tr!(
+            "ごみ箱へ移動できません",
+            "Could not move the item to the trash",
+            "无法将项目移至回收站",
+            "항목을 휴지통으로 이동할 수 없습니다"
+        )
+    );
+    Ok(())
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

@@ -1,6 +1,6 @@
 # Build and test nisaba
 
-Use a Rust 2024 toolchain and the native build dependencies for GPUI 0.3. The development checks used Rust 1.100.1. Linux testing used X11, XKB, Fontconfig, FreeType, a Japanese font and a graphics driver. The desktop feature is optional so core tests can run without a display.
+Use a Rust 2024 toolchain. On Windows and Linux, install the native build dependencies for GPUI 0.3. The development checks used Rust 1.100.1. Linux testing used X11, XKB, Fontconfig, FreeType, a Japanese font and a graphics driver. The desktop feature is optional so core tests can run without a display.
 
 ```sh
 cargo test --locked
@@ -9,6 +9,26 @@ cargo run --locked --features desktop --bin nisaba -- notes.md data.tsv example.
 ```
 
 In a development shell, point `NISABA_STATE_DIR` at a fresh local directory to isolate test settings and recovery records from your usual profile. The editor supports [four display languages](Settings-and-shortcuts.md#change-the-display-language). Install fonts covering Japanese, Simplified Chinese and Korean to check the interface. The intended macOS modifier is Command where this guide shows Ctrl.
+
+## macOS desktop
+
+Install the Xcode command line tools including Swift and the macOS SDK. Cargo uses `xcrun` to compile the AppKit frontend in `src/macos`. Rust starts the Swift application and handles document operations through `Core.h` and `backend.rs`. Building the Rust library alone needs no Swift compiler.
+
+Run the native integration test on a logged-in Mac. The debug build uses a temporary profile, opens test windows and closes them on success. It checks command registration, tabs, shared document windows, rectangular edits, Unicode, streamed CSV, Markdown tasks, JSON values, folder search, replacement, macros, shortcut import, save conflicts and recovery checkpoints.
+
+```sh
+cargo test --locked --all-targets --features desktop
+cargo run --locked --features desktop --bin nisaba -- --nisaba-ui-test
+sh tests/macos-shell.sh
+```
+
+The native preview reads compatible preferences from `display.json` on first use. It writes `swift-settings.json` and keeps its own `swift-recovery` directory in the profile. Save documents in the previous build before switching. The two interfaces do not share recovery sessions.
+
+Use **⌘⌥1**, **⌘⌥2** and **⌘⌥3** for source, split and preview. Double-click a cell or JSON scalar to edit it. In Markdown, click a task checkbox to update its source. Use **⌘⇧J** or **⌘⇧K** to split, **F8** to switch panes and **View → Show Side by Side** to compare open documents. **⌘⌥N** opens the current document in another window. Command-click adds a caret and Option-drag selects a rectangle.
+
+Use **⌘⇧F** for folder search, **⌘⇧M** for the macro library and **⌘,** for settings. The keyboard settings panel accepts Command and Option as the Mac equivalents of Ctrl and Alt in a shared shortcut file. Settings exports can include these bindings. Choose a compatible seere app in settings or use automatic detection, then choose a transfer in the File menu.
+
+Files over 8 MiB use paged UTF-8 text. CSV and TSV retain the table pane. Large JSON and Markdown files open as text. You can pause loading and navigate within loaded content. The Rust search engine works across the loaded document. Each view keeps its own page and shares edits and undo history with the other views of that file.
 
 ## macOS distribution
 

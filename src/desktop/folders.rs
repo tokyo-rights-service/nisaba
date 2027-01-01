@@ -570,17 +570,24 @@ mod tests {
         use std::os::unix::{ffi::OsStringExt, fs::symlink};
         let temp = tempfile::tempdir()?;
         let root = temp.path().canonicalize()?;
-        let child = root.join(OsString::from_vec(vec![0xff]));
+        // APFS rejects non-UTF-8 directory entries. Test the raw name
+        // round trip independently of what the host volume can create.
+        let native = root.join(OsString::from_vec(vec![0xff]));
+        let child = if cfg!(target_os = "macos") {
+            root.join("資料")
+        } else {
+            native.clone()
+        };
         fs::create_dir(&child)?;
         symlink(&root, root.join("loop"))?;
         assert_eq!(read(&root)?.len(), 1);
         assert!(read(&root.join("loop")).is_err());
         assert!(read(&root.join("loop").join(child.file_name().unwrap())).is_err());
         let mut tree = Tree::default();
-        tree.add(child.clone());
+        tree.add(native.clone());
         let json = serde_json::to_vec(&tree.saved())?;
         let restored = Tree::restore(serde_json::from_slice(&json)?);
-        assert_eq!(restored.rows()[0].path, child);
+        assert_eq!(restored.rows()[0].path, native);
         Ok(())
     }
 }

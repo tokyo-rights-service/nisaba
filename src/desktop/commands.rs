@@ -1,6 +1,5 @@
 //! Single catalogue for dispatch, shortcut preferences and command search.
 use super::*;
-use sha2::{Digest, Sha256};
 
 pub struct Item {
     pub id: String,
@@ -36,20 +35,7 @@ pub fn label(keys: &[String]) -> String {
     }
 }
 
-// IDs are independent of the current list order, slot and display locale.
-// A macro with the same name but different steps must not inherit a binding.
-pub fn macro_id(name: &str, steps: &[nisaba::macros::Step]) -> String {
-    let mut digest = Sha256::new();
-    digest.update(name.as_bytes());
-    digest.update([0]);
-    digest.update(serde_json::to_vec(steps).expect("validated macro"));
-    use std::fmt::Write;
-    let mut id = String::from("macro.user.");
-    for byte in digest.finalize() {
-        write!(id, "{byte:02x}").unwrap();
-    }
-    id
-}
+pub use super::macro_store::macro_id;
 
 // Keep every translated name searchable when switching languages.
 macro_rules! title {

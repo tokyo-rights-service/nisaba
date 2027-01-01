@@ -1,37 +1,17 @@
-//! GPUI interaction probe. The editor widget mirrors a single revision. Only
-//! committed changes are sent to the shared document, never IME pre-edit text.
-#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
-#[macro_use]
-extern crate nisaba;
 mod automation;
-mod bridge;
 mod language;
 mod scrollbar;
 mod seere;
 
-fn bridge_hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
-    use hmac::{Hmac, KeyInit, Mac};
-    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
-    mac.update(data);
-    mac.finalize().into_bytes().into()
-}
 mod chrome;
 mod commands;
 mod external;
-mod file_ops;
 mod find;
-mod find_scan;
-mod folders;
-mod grep;
 mod icons;
 mod input;
-mod key_store;
 mod keyboard;
-mod keymap;
 mod loading;
-mod macro_store;
 mod md;
-mod metrics;
 mod operations;
 mod options_panel;
 mod pages;
@@ -233,29 +213,6 @@ impl Tab {
             .map_or(TabTitle::Untitled, |name| {
                 TabTitle::File(name.to_string_lossy().into_owned())
             })
-    }
-}
-
-// Retain the original name separately from any translated label. A real file
-// can have exactly the same name as the default title in any language.
-enum TabTitle {
-    File(String),
-    Recovered(String),
-    Untitled,
-}
-
-impl std::fmt::Display for TabTitle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::File(name) => f.write_str(name),
-            Self::Untitled => f.write_str(tr!("新規メモ", "New note", "新建笔记", "새 메모")),
-            Self::Recovered(n) => f.write_str(&trf!(
-                "救出・{n}",
-                "Recovered · {n}",
-                "已恢复 · {n}",
-                "복구됨 · {n}"
-            )),
-        }
     }
 }
 

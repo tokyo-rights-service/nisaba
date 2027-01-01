@@ -93,7 +93,7 @@ def main():
     registry = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry/src"
     tree = subprocess.check_output([
         "cargo", "tree", "--locked", "--offline", "--target", args.target, "--features",
-        "desktop,gpui_platform/runtime_shaders" if args.target == MAC else "desktop",
+        "desktop",
         "--edges", "normal", "--prefix", "none", "--format", "{p}|{l}",
     ], text=True)
     sections = {}
@@ -107,8 +107,8 @@ def main():
     packages = {line.removesuffix(" (*)") for line in tree.splitlines()}
     reviewed = set(SUPPLEMENTS) | set(SOURCE_NOTICES) | {"regex-syntax-0.8.12"}
     if args.target == MAC:
-        reviewed -= {"accesskit_windows-0.34.0", "sha1_smol-1.0.1"}
-        reviewed.update(MAC_SUPPLEMENTS)
+        # The Swift desktop links only the core Rust dependencies.
+        reviewed = {"regex-syntax-0.8.12"}
     for line in sorted(packages):
         package, license_id = line.split("|", 1)
         name, version = package.split()[:2]

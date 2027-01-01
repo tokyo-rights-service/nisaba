@@ -2,7 +2,7 @@
 
 Run from the repository root on a Mac with Xcode command line tools, Python 3.9+
 and a Rust toolchain with the aarch64-apple-darwin target and Rust documentation.
-The package uses GPUI's runtime Metal shaders. It includes document associations,
+Cargo compiles the Swift AppKit application with the active Xcode toolchain. It includes document associations,
 the app icon and third-party notices. The optional development Finder service
 is separate.
 

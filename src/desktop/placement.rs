@@ -5,7 +5,7 @@ use gpui::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{env, fs, io::Write, path::PathBuf};
+use std::{fs, io::Write, path::PathBuf};
 
 mod live;
 #[cfg(target_os = "macos")]
@@ -33,23 +33,7 @@ struct Saved {
     scale: f32,
 }
 
-pub(super) fn directory() -> Option<PathBuf> {
-    if let Some(dir) = env::var_os("NISABA_STATE_DIR") {
-        return (!dir.is_empty()).then(|| PathBuf::from(dir));
-    }
-    let home = || env::var_os("HOME").map(PathBuf::from);
-    let base = if cfg!(target_os = "windows") {
-        env::var_os("LOCALAPPDATA").map(PathBuf::from)?
-    } else if cfg!(target_os = "macos") {
-        home()?.join("Library/Application Support")
-    } else {
-        env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| home().map(|p| p.join(".config")))?
-    };
-    base.is_absolute().then(|| base.join("nisaba-dev"))
-}
+pub(super) use crate::profile::directory;
 
 pub fn reset() -> anyhow::Result<()> {
     let dir = directory().ok_or_else(|| {

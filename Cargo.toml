@@ -1,6 +1,6 @@
 [package]
 name = "nisaba"
-version = "0.1.0-preview.7"
+version = "0.1.0-preview.8"
 repository = "https://github.com/tokyo-rights-service/nisaba"
 homepage = "https://nisaba.rights.tokyo"
 edition = "2024"
@@ -23,6 +23,7 @@ unicode-width = "0.2"
 regex = "1.13"
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
 async-channel = { version = "2", optional = true }
 url = { version = "2", optional = true }
 raw-window-handle = { version = "0.6", optional = true }
@@ -41,13 +42,8 @@ x11rb = { version = "0.13", features = ["randr", "resource_manager"], optional =
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["fs"], optional = true }
 
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "NSScreen", "NSGraphics"], optional = true }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSFileManager", "NSURL", "NSError", "NSGeometry", "NSValue", "NSString", "NSArray", "NSDictionary"], optional = true }
-
 [features]
-desktop = ["dep:image", "dep:async-channel", "dep:url", "dep:raw-window-handle", "dep:x11rb", "dep:objc2", "dep:objc2-app-kit", "dep:hmac", "dep:getrandom", "dep:gpui", "dep:gpui_platform", "dep:windows-sys", "dep:windows", "dep:windows-core", "dep:dunce", "dep:rustix", "dep:objc2-foundation"]
+desktop = ["dep:image", "dep:async-channel", "dep:url", "dep:raw-window-handle", "dep:x11rb", "dep:hmac", "dep:getrandom", "dep:gpui", "dep:gpui_platform", "dep:windows-sys", "dep:windows", "dep:windows-core", "dep:dunce", "dep:rustix"]
 
 [build-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png", "ico"], optional = true }
@@ -60,5 +56,5 @@ debug = 0
 
 [[bin]]
 name = "nisaba"
-path = "src/desktop/main.rs"
+path = "src/desktop/entry.rs"
 required-features = ["desktop"]

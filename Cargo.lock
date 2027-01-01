@@ -2970,7 +2970,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nisaba"
-version = "0.1.0-preview.7"
+version = "0.1.0-preview.8"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -2982,9 +2982,6 @@ dependencies = [
  "hmac",
  "icu_normalizer",
  "image",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
  "pulldown-cmark",
  "raw-window-handle",
  "regex",

@@ -12,12 +12,16 @@ const LINE: u32 = 0xe1ded2;
 const MUTED: u32 = 0x736e60;
 const HOVER: u32 = 0xe9ecd9;
 const GOLD: u32 = 0xba7310;
-const MENU_HEIGHT: f32 = 43.;
-const TOOL_HEIGHT: f32 = 42.;
+const MENU_HEIGHT: f32 = 38.;
+const TOOL_HEIGHT: f32 = 46.;
 const TAB_HEIGHT: f32 = 42.;
 pub const STREAM_HEIGHT: f32 = 43.;
 pub fn outside_editor(hidden: bool) -> f32 {
-    MENU_HEIGHT + TAB_HEIGHT + 32. + if hidden { 0. } else { TOOL_HEIGHT }
+    TAB_HEIGHT + 32. + header_height(hidden)
+}
+
+fn header_height(hidden: bool) -> f32 {
+    MENU_HEIGHT + if hidden { 0. } else { TOOL_HEIGHT }
 }
 
 pub fn stream<T: Host>(tab: &Tab, cx: &Context<T>) -> Div {
@@ -651,7 +655,7 @@ impl Bars<'_> {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .rounded_md()
+            .rounded_full()
             .size(px(33.))
             .when(item.checked, |d| d.bg(rgb(HOVER)))
             .when(enabled, |d| {
@@ -701,9 +705,9 @@ impl Bars<'_> {
                 .when(!self.compact(), |d| {
                     d.child(
                         div()
-                            .text_xl()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(BROWN))
+                            .text_lg()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(INK))
                             .child("nisaba"),
                     )
                 }),
@@ -769,43 +773,47 @@ impl Bars<'_> {
             _ => 211.,
         };
         let space = self.width - if self.width < 366. { 0. } else { cost };
-        let mut d = row(TOOL_HEIGHT, PAPER)
+        let mut d = row(TOOL_HEIGHT, OAT)
             .px_3()
-            .when(space >= 248., |d| {
-                d.child(self.tool(cx, "file.new", "file-plus-2", INK))
-                    .child(self.tool(cx, "file.open", "folder-open", INK))
-            })
             .when(space >= 170., |d| {
-                d.child(self.tool(cx, "file.save", "save", OLIVE))
+                d.child(
+                    tool_group()
+                        .when(space >= 248., |g| {
+                            g.child(self.tool(cx, "file.new", "file-plus-2", INK))
+                                .child(self.tool(cx, "file.open", "folder-open", INK))
+                        })
+                        .child(self.tool(cx, "file.save", "save", OLIVE)),
+                )
             })
             .when(space >= 330., |d| {
-                d.child(rule())
-                    .child(self.tool(cx, "edit.undo", "undo-2", INK))
-                    .child(self.tool(cx, "edit.redo", "redo-2", INK))
+                d.child(
+                    tool_group()
+                        .child(self.tool(cx, "edit.undo", "undo-2", INK))
+                        .child(self.tool(cx, "edit.redo", "redo-2", INK)),
+                )
             })
             .when(space >= 420., |d| {
-                d.child(rule())
-                    .child(self.tool(cx, "search.find", "search", INK))
-                    .child(self.tool(cx, "search.replace", "replace", INK))
+                d.child(
+                    tool_group()
+                        .child(self.tool(cx, "search.find", "search", INK))
+                        .child(self.tool(cx, "search.replace", "replace", INK)),
+                )
             });
         if e.macros.playing() {
-            d = d.child(self.tool(cx, "@stop", "square", GOLD));
+            d = d.child(tool_group().child(self.tool(cx, "@stop", "square", GOLD)));
         } else if space >= 510. || e.macros.recording {
-            d = d
-                .child(rule())
-                .child(self.tool(
-                    cx,
-                    "macro.record",
-                    if e.macros.recording {
-                        "square"
-                    } else {
-                        "circle-dot"
-                    },
-                    GOLD,
-                ))
-                .when(!e.macros.recording, |d| {
-                    d.child(self.tool(cx, "macro.play", "play", INK))
-                });
+            let glyph = if e.macros.recording {
+                "square"
+            } else {
+                "circle-dot"
+            };
+            d = d.child(
+                tool_group()
+                    .child(self.tool(cx, "macro.record", glyph, GOLD))
+                    .when(!e.macros.recording, |g| {
+                        g.child(self.tool(cx, "macro.play", "play", INK))
+                    }),
+            );
         }
         d = d
             .child(div().flex_1())
@@ -865,14 +873,12 @@ impl Bars<'_> {
                 .flex()
                 .items_center()
                 .flex_shrink_0()
-                .rounded_md()
-                .p(px(2.))
-                .border_1()
-                .border_color(rgb(LINE))
-                .bg(rgb(OAT));
+                .rounded(px(10.))
+                .p(px(3.))
+                .bg(rgb(0xf0ede4));
             for (id, title, glyph) in labels {
                 let item = self.item(id, cx);
-                let ink = if item.checked { PAPER } else { INK };
+                let ink = if item.checked { OLIVE } else { INK };
                 let label = item.reason.map_or_else(
                     || hint(e, id, &item.title),
                     |why| {
@@ -899,7 +905,9 @@ impl Bars<'_> {
                         .text_xs()
                         .text_color(rgb(ink))
                         .when(item.checked, |d| {
-                            d.bg(rgb(OLIVE)).font_weight(FontWeight::SEMIBOLD)
+                            d.bg(rgb(PAPER))
+                                .shadow_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
                         })
                         .when(!item.checked, |d| d.hover(|d| d.bg(rgb(HOVER))))
                         .tooltip(move |_, cx| tip(label.clone(), cx))
@@ -917,6 +925,27 @@ impl Bars<'_> {
         }
         d
     }
+}
+
+fn separator_before(id: &str) -> bool {
+    matches!(
+        id,
+        "file.save"
+            | "file.actions"
+            | "seere.open"
+            | "tab.close"
+            | "edit.cut"
+            | "edit.cursorUp"
+            | "search.grep"
+            | "view.window"
+            | "tab.previous"
+            | "@format"
+            | "app.palette"
+            | "table.simple"
+            | "markdown.heading"
+            | "json.format"
+            | "@main"
+    )
 }
 
 fn menu_icon(id: &str) -> Option<&'static str> {
@@ -952,14 +981,17 @@ fn menu_icon(id: &str) -> Option<&'static str> {
     })
 }
 
-fn rule() -> Div {
+fn tool_group() -> Div {
     div()
-        .h(px(18.))
-        .w(px(1.))
-        .bg(rgb(LINE))
-        .mx_2()
+        .flex()
+        .items_center()
         .flex_shrink_0()
+        .mr_2()
+        .rounded_full()
+        .bg(rgb(PAPER))
+        .shadow_xs()
 }
+
 fn row(height: f32, color: u32) -> Div {
     div()
         .flex()
@@ -1002,7 +1034,7 @@ impl Bars<'_> {
         scroll: &ScrollHandle,
         cx: &Context<T>,
     ) -> Div {
-        let mut strip = div().flex().items_center();
+        let mut strip = div().flex().items_center().gap_1().px_1();
         let owner = cx.entity_id();
         for TabLabel {
             index: i,
@@ -1075,21 +1107,19 @@ impl Bars<'_> {
                     .flex()
                     .items_center()
                     .pr_1()
-                    .h(px(37.))
-                    .mt(px(4.))
+                    .h(px(31.))
                     .flex_shrink_0()
-                    .rounded_t_md()
-                    .border_t_2()
-                    .border_color(rgb(0xf0ede4))
+                    .rounded(px(9.))
+                    .text_size(px(13.))
                     .text_color(rgb(MUTED))
                     .cursor_pointer()
                     .when(i == active, |d| {
                         d.bg(rgb(PAPER))
-                            .border_color(rgb(OLIVE))
+                            .shadow_sm()
                             .text_color(rgb(INK))
                             .font_weight(FontWeight::SEMIBOLD)
                     })
-                    .hover(|d| d.bg(rgb(HOVER)))
+                    .when(i != active, |d| d.hover(|d| d.bg(rgb(OAT))))
                     .on_drop(cx.listener(move |s, from: &Drag, w, cx| {
                         if from.0 == owner {
                             s.run(
@@ -1156,13 +1186,7 @@ impl Bars<'_> {
             }));
         };
         let top = match group {
-            Tabs => {
-                if self.workspace.hide_toolbar {
-                    TAB_HEIGHT
-                } else {
-                    TOOL_HEIGHT + TAB_HEIGHT
-                }
-            }
+            Tabs => header_height(self.workspace.hide_toolbar) - MENU_HEIGHT + TAB_HEIGHT,
             More | Format => TOOL_HEIGHT,
             _ => 0.,
         };
@@ -1215,28 +1239,9 @@ impl Bars<'_> {
                     .px_2()
                     .gap_2()
                     .rounded_sm()
-                    .when(
-                        i > 0
-                            && matches!(
-                                id,
-                                "file.save"
-                                    | "file.actions"
-                                    | "seere.open"
-                                    | "tab.close"
-                                    | "edit.cut"
-                                    | "edit.cursorUp"
-                                    | "search.grep"
-                                    | "view.window"
-                                    | "tab.previous"
-                                    | "@format"
-                                    | "app.palette"
-                                    | "table.simple"
-                                    | "markdown.heading"
-                                    | "json.format"
-                                    | "@main"
-                            ),
-                        |d| d.border_t_1().border_color(rgb(LINE)),
-                    )
+                    .when(i > 0 && separator_before(id), |d| {
+                        d.border_t_1().border_color(rgb(LINE))
+                    })
                     .when(self.state.cursor == Some(i), |d| d.bg(rgb(HOVER)))
                     .when(disabled, |d| d.opacity(0.52))
                     .on_mouse_move(cx.listener(move |s, _, _, cx| {
@@ -1372,6 +1377,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[::core::prelude::v1::test]
+    fn toolbar_height_is_only_reserved_inside_the_viewport() {
+        let tabs_and_footer = TAB_HEIGHT + 32.;
+        assert_eq!(outside_editor(true), MENU_HEIGHT + tabs_and_footer);
+        assert_eq!(outside_editor(false) - outside_editor(true), TOOL_HEIGHT);
     }
 
     #[::core::prelude::v1::test]

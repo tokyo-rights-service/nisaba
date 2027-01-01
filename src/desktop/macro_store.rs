@@ -35,6 +35,21 @@ fn changed() -> &'static str {
     )
 }
 
+// IDs are independent of the current list order, slot and display locale.
+// A macro with the same name but different steps must not inherit a binding.
+pub fn macro_id(name: &str, steps: &[nisaba::macros::Step]) -> String {
+    let mut digest = Sha256::new();
+    digest.update(name.as_bytes());
+    digest.update([0]);
+    digest.update(serde_json::to_vec(steps).expect("validated macro"));
+    use std::fmt::Write;
+    let mut id = String::from("macro.user.");
+    for byte in digest.finalize() {
+        write!(id, "{byte:02x}").unwrap();
+    }
+    id
+}
+
 pub fn reserved(name: &OsStr) -> bool {
     name.eq_ignore_ascii_case(FILE)
         || name.eq_ignore_ascii_case(LOCK)
@@ -334,7 +349,7 @@ impl Store {
         })
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, target_os = "macos"))]
     pub fn bind(&mut self, index: usize, key: Option<u8>) -> Result<()> {
         self.update(|entries| {
             entries

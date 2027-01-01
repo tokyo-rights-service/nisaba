@@ -1,6 +1,8 @@
 //! Searches run on immutable document snapshots. Only the UI thread can commit
 //! a patch, after checking the source revision and the search scope.
-use super::{Tab, TabTitle, grep};
+#[cfg(not(target_os = "macos"))]
+use super::Tab;
+use super::{TabTitle, grep};
 use anyhow::{Result, ensure};
 use nisaba::search::Column;
 use nisaba::{
@@ -166,8 +168,12 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    #[cfg(not(target_os = "macos"))]
     pub fn capture(tab: &Tab, number: usize, title: TabTitle) -> Self {
-        let doc = tab.file.document();
+        Self::from_file(&tab.file, number, title)
+    }
+    pub fn from_file(file: &nisaba::storage::FileSession, number: usize, title: TabTitle) -> Self {
+        let doc = file.document();
         Self {
             version: doc.revision(),
             buffer: doc.buffer().clone(),

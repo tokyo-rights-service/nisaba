@@ -4,7 +4,6 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
-    ffi::OsStr,
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -17,17 +16,7 @@ const TEMP: &str = ".nisaba-display-";
 const LIMIT: u64 = 64 * 1024;
 const VERSION: u8 = 1;
 
-pub fn reserved(name: &OsStr) -> bool {
-    super::key_store::reserved(name)
-        || super::macro_store::reserved(name)
-        || name
-            .as_encoded_bytes()
-            .get(..TEMP.len())
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(TEMP.as_bytes()))
-        || [FILE, LOCK, BACKUPS]
-            .iter()
-            .any(|entry| name.eq_ignore_ascii_case(entry))
-}
+pub use crate::profile::reserved;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Toggle {

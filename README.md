@@ -8,7 +8,11 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## macOS preview · Apple Silicon
 
-[Download 0.1.0-preview.7 r3 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64-r3.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.7/nisaba-0.1.0-preview.7-macos-arm64-r3.dmg.sha256)
+[Download 0.1.0-preview.8 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.8/nisaba-0.1.0-preview.8-macos-arm64.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.8/nisaba-0.1.0-preview.8-macos-arm64.dmg.sha256)
+
+Preview 8 uses Swift and AppKit for tabs, editing, previews and settings. It adds folder search, saved macros, configurable shortcuts and seere transfers to the native interface. [Read the Mac release notes](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.8).
+
+**Save every open document and quit nisaba before upgrading.** Preview 8 keeps its own recovery session and cannot reopen unsaved tabs from preview 7.
 
 Signed with the Developer ID of Tokyo Rights Service KK. and notarized by Apple. Open the DMG and drag **nisaba** to Applications. Updates are manual.
 
@@ -25,7 +29,7 @@ Both installers are **unsigned**. Windows may warn about an unknown publisher or
 
 **Try the preview with disposable copies of non-sensitive files.** Saving can overwrite the original. Keep backups and avoid simultaneous writes from another program. Experimental [session recovery](wiki/Recovery.md) stores unsaved text and paths locally in plain text by default. Saved macros can also contain text you typed or pasted.
 
-## New in preview 7
+## New in Windows preview 7
 
 Right-click a file in File Explorer and choose **Open with → nisaba**. Setup registers nisaba for your Windows account and leaves your default apps unchanged.
 
@@ -70,7 +74,9 @@ The separate [seere](https://github.com/tokyo-rights-service/seere) table viewer
 
 ## Build from source
 
-Use Rust with edition 2024 support. The desktop feature requires GPUI 0.3 and native graphics dependencies.
+Use a Rust toolchain with edition 2024 support. Windows and Linux use the Rust GPUI 0.3 frontend. On macOS, install the Xcode command line tools. Cargo builds the entire Swift AppKit interface in `src/macos`, including tabs, editors, previews and settings. The Mac executable links the Rust document engine through a C interface. It has no GPUI dependency.
+
+The macOS source build is a native preview. Use **⌘T** for a tab, **⌘⌥1/2/3** for source, split and preview, **⌘⇧P** for the command palette, **⌘⇧F** for folder search, **⌘⇧M** for saved macros and **⌘,** for settings. The [Mac build notes](wiki/Build-and-test.md#macos-desktop) cover testing and recovery data.
 
 ```sh
 cargo test --locked
