@@ -8,11 +8,11 @@ A local desktop editor for text, CSV, TSV, Markdown and JSON. Edit a cell in a t
 
 ## macOS preview · Apple Silicon
 
-[Download 0.1.0-preview.8 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.8/nisaba-0.1.0-preview.8-macos-arm64.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.8/nisaba-0.1.0-preview.8-macos-arm64.dmg.sha256)
+[Download 0.1.0-preview.9 for Mac](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.9/nisaba-0.1.0-preview.9-macos-arm64.dmg) · [SHA-256](https://github.com/tokyo-rights-service/nisaba/releases/download/v0.1.0-preview.9/nisaba-0.1.0-preview.9-macos-arm64.dmg.sha256)
 
-Preview 8 uses Swift and AppKit for tabs, editing, previews and settings. It adds folder search, saved macros, configurable shortcuts and seere transfers to the native interface. [Read the Mac release notes](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.8).
+Preview 9 fixes the overlap between formatting controls and the column ruler. Drag the right edge of the folder sidebar to resize it. Hiding and reopening the sidebar keeps its width. [Read the Mac release notes](https://github.com/tokyo-rights-service/nisaba/releases/tag/v0.1.0-preview.9).
 
-**Save every open document and quit nisaba before upgrading.** Preview 8 keeps its own recovery session and cannot reopen unsaved tabs from preview 7.
+**Save every open document and quit nisaba before upgrading.** Unsaved tabs from preview 7 or earlier cannot be restored in this version.
 
 Signed with the Developer ID of Tokyo Rights Service KK. and notarized by Apple. Open the DMG and drag **nisaba** to Applications. Updates are manual.
 

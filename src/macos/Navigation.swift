@@ -1,5 +1,18 @@
 import AppKit
 
+extension Editor: NSSplitViewDelegate {
+    func splitView(
+        _ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect,
+        forDrawnRect drawnRect: NSRect, ofDividerAt dividerIndex: Int
+    ) -> NSRect {
+        proposedEffectiveRect.union(drawnRect.insetBy(dx: -5, dy: 0))
+    }
+
+    func splitViewDidResizeSubviews(_ notification: Notification) {
+        App.current.changed()
+    }
+}
+
 private final class Entry: NSObject {
     let url: URL
     let folder: Bool
@@ -52,14 +65,20 @@ final class Sidebar: NSScrollView, NSOutlineViewDataSource, NSOutlineViewDelegat
         list.addTableColumn(column)
         list.outlineTableColumn = column
         let header = NSTableHeaderView(frame: NSRect(x: 0, y: 0, width: 225, height: 34))
-        filter.frame = header.bounds.insetBy(dx: 6, dy: 5)
-        filter.autoresizingMask = [.width]
         filter.placeholderString = L("ファイル名で絞り込む", "Filter files", "筛选文件", "파일 필터")
         filter.delegate = self
         header.addSubview(filter)
+        filter.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            filter.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 7),
+            filter.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -7),
+            filter.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+        ])
         list.headerView = header
         hasHorizontalScroller = true
-        column.minWidth = 215
+        // Leave room for source-list insets and a non-overlay scrollbar at minimum width.
+        column.minWidth = 100
+        widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
         list.style = .sourceList
         list.rowHeight = 26
         list.dataSource = self
@@ -106,6 +125,7 @@ final class Sidebar: NSScrollView, NSOutlineViewDataSource, NSOutlineViewDelegat
                 accessibilityDescription: nil)!)
         icon.contentTintColor = entry.folder ? .controlAccentColor : .secondaryLabelColor
         let label = NSTextField(labelWithString: entry.url.lastPathComponent)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.lineBreakMode = .byTruncatingMiddle
         label.font = .systemFont(ofSize: 13)
         let row = NSStackView(views: [icon, label])

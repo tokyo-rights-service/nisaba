@@ -311,6 +311,7 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextViewDelegate {
         panes.addArrangedSubview(scroll)
         comparisonSplit.isVertical = view["compareVertical"] as? Bool ?? true
         comparisonSplit.addArrangedSubview(panes)
+        outer.delegate = self
         outer.addArrangedSubview(comparisonSplit)
         let bar = NSStackView()
         bar.spacing = 12
@@ -351,6 +352,7 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextViewDelegate {
             component.trailingAnchor.constraint(equalTo: content.trailingAnchor).isActive = true
         }
         NSLayoutConstraint.activate([
+            comparisonSplit.widthAnchor.constraint(greaterThanOrEqualToConstant: 320),
             outer.topAnchor.constraint(equalTo: content.topAnchor),
             outer.bottomAnchor.constraint(equalTo: rule.topAnchor),
             rule.bottomAnchor.constraint(equalTo: bar.topAnchor),
@@ -385,6 +387,8 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextViewDelegate {
 
     private func setup(_ source: Source, in scroll: NSScrollView) {
         source.isRichText = false
+        // TextKit's paragraph controls would overlay our own column ruler.
+        source.usesRuler = false
         source.importsGraphics = false
         source.usesFindBar = true
         source.allowsUndo = false
@@ -461,10 +465,12 @@ final class Editor: NSWindowController, NSWindowDelegate, NSTextViewDelegate {
         if let url {
             sidebar.load(url)
             if sidebar.superview == nil {
+                let width = sidebar.frame.width
                 outer.insertArrangedSubview(sidebar, at: 0)
-                outer.setHoldingPriority(.defaultHigh, forSubviewAt: 0)
+                // Prefer resizing the editor with the window, but let divider drags win.
+                outer.setHoldingPriority(.init(251), forSubviewAt: 0)
                 outer.adjustSubviews()
-                outer.setPosition(225, ofDividerAt: 0)
+                outer.setPosition(width, ofDividerAt: 0)
             }
         } else {
             sidebar.removeFromSuperview()

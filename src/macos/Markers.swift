@@ -58,6 +58,7 @@ final class ColumnRuler: NSRulerView {
     override init(scrollView: NSScrollView?, orientation: NSRulerView.Orientation) {
         super.init(scrollView: scrollView, orientation: orientation)
         clientView = scrollView?.documentView
+        reservedThicknessForMarkers = 0
         ruleThickness = 20
     }
     required init(coder: NSCoder) { fatalError() }

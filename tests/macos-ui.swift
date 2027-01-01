@@ -28,6 +28,7 @@ func smokeTest() {
         precondition(editor.doc.text == "🍎,名前\n1,東京\n" && editor.doc.dirty)
         precondition(editor.doc.text.byteOffset(2) == 4 && editor.doc.text.utf16Offset(4) == 2)
         editor.setLayout(1)
+        precondition(!editor.second!.usesRuler)
         editor.second!.insertText("xy", replacementRange: NSRange(location: 0, length: 2))
         precondition(source.string.hasPrefix("xy") && editor.doc.text == source.string)
         editor.perform("undo")
@@ -47,6 +48,7 @@ func smokeTest() {
         editor.setLayout(0)
         precondition(editor.inspector.superview == nil)
         editor.showFolder(dir)
+        checkSidebar(editor, dir)
         editor.showFolder(nil)
         let file = dir.appendingPathComponent("test.csv")
         try editor.doc.call("save", ["path": file.path])
@@ -120,6 +122,10 @@ private func parityTests(_ app: App, _ dir: URL) throws {
     app.run("invisibles", in: markdown)
     markdown.window?.displayIfNeeded()
     precondition(markdown.scroll.hasHorizontalRuler && markdown.scroll.horizontalRulerView is ColumnRuler)
+    let ruler = markdown.scroll.horizontalRulerView!
+    precondition(!markdown.source.usesRuler && ruler.accessoryView == nil)
+    precondition(ruler.frame.height == ruler.ruleThickness)
+    precondition(markdown.scroll.verticalRulerView is LineNumbers)
     app.run("view.ruler", in: markdown)
     app.run("invisibles", in: markdown)
     markdown.window?.close()
@@ -292,4 +298,42 @@ private func parityTests(_ app: App, _ dir: URL) throws {
     precondition(restoredView.window?.tabbedWindows?.count ?? 1 == 1)
     restoredView.source.insertText("test", replacementRange: NSRange(location: 0, length: 0))
     precondition(restoredView.comparison?.source.string == "test" && app.editors[before].source.string == "test")
+}
+
+@MainActor
+private func checkSidebar(_ editor: Editor, _ folder: URL) {
+    let split = editor.outer
+    let window = editor.window!
+    let content = window.contentView!
+    content.layoutSubtreeIfNeeded()
+    let initial = editor.sidebar.frame.width
+    // Exercise AppKit's actual divider tracking slightly outside the visible hairline.
+    let point = NSPoint(x: editor.sidebar.frame.maxX + 4, y: split.bounds.midY)
+    let location = split.convert(point, to: nil)
+    precondition(content.superview!.hitTest(location) === split)
+    func mouse(_ type: NSEvent.EventType, _ dx: CGFloat) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type, location: NSPoint(x: location.x + dx, y: location.y), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+    let down = mouse(.leftMouseDown, 0)
+    NSApp.postEvent(mouse(.leftMouseUp, 100), atStart: true)
+    NSApp.postEvent(mouse(.leftMouseDragged, 100), atStart: true)
+    split.mouseDown(with: down)
+    content.layoutSubtreeIfNeeded()
+    let expanded = editor.sidebar.frame.width
+    precondition(abs(expanded - initial - 100) < 1)
+    precondition(editor.snapshot.int("sidebarWidth") == Int(expanded))
+    editor.showFolder(nil)
+    editor.showFolder(folder)
+    content.layoutSubtreeIfNeeded()
+    precondition(editor.sidebar.frame.width == expanded)
+    split.setPosition(1, ofDividerAt: 0)
+    content.layoutSubtreeIfNeeded()
+    precondition(editor.sidebar.frame.width >= 160 && editor.sidebar.frame.width < initial)
+    precondition(editor.sidebar.documentView!.frame.width <= editor.sidebar.contentSize.width)
+    split.setPosition(split.bounds.width, ofDividerAt: 0)
+    content.layoutSubtreeIfNeeded()
+    precondition(editor.comparisonSplit.frame.width >= 320)
 }
