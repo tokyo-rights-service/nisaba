@@ -75,7 +75,9 @@ final class Sidebar: NSScrollView, NSOutlineViewDataSource, NSOutlineViewDelegat
             filter.centerYAnchor.constraint(equalTo: header.centerYAnchor),
         ])
         list.headerView = header
-        hasHorizontalScroller = true
+        // The name column follows the sidebar, including after the outline is reloaded.
+        list.autoresizingMask = [.width]
+        column.resizingMask = .autoresizingMask
         // Leave room for source-list insets and a non-overlay scrollbar at minimum width.
         column.minWidth = 100
         widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
@@ -90,6 +92,7 @@ final class Sidebar: NSScrollView, NSOutlineViewDataSource, NSOutlineViewDelegat
         list.menu = menu
         documentView = list
         hasVerticalScroller = true
+        list.sizeLastColumnToFit()
         drawsBackground = false
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -129,6 +132,8 @@ final class Sidebar: NSScrollView, NSOutlineViewDataSource, NSOutlineViewDelegat
         label.lineBreakMode = .byTruncatingMiddle
         label.font = .systemFont(ofSize: 13)
         let row = NSStackView(views: [icon, label])
+        row.translatesAutoresizingMaskIntoConstraints = true
+        row.autoresizingMask = [.width]
         row.toolTip = entry.url.path
         return row
     }

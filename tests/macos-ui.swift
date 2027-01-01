@@ -47,8 +47,13 @@ func smokeTest() {
         precondition(editor.scroll.superview == nil)
         editor.setLayout(0)
         precondition(editor.inspector.superview == nil)
-        editor.showFolder(dir)
-        checkSidebar(editor, dir)
+        let downloads = dir.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: false)
+        for name in ["data.csv", "nisaba-sample-macos-arm64-installer.dmg", "フォルダ表示の確認用テキストファイル.txt"] {
+            try Data().write(to: downloads.appendingPathComponent(name))
+        }
+        editor.showFolder(downloads)
+        checkSidebar(editor, downloads)
         editor.showFolder(nil)
         let file = dir.appendingPathComponent("test.csv")
         try editor.doc.call("save", ["path": file.path])
@@ -306,6 +311,20 @@ private func checkSidebar(_ editor: Editor, _ folder: URL) {
     let window = editor.window!
     let content = window.contentView!
     content.layoutSubtreeIfNeeded()
+    let list = editor.sidebar.documentView as! NSOutlineView
+    // A wide outline can still truncate every name if its column stays at its minimum.
+    func checkNames(fit: Bool) {
+        list.layoutSubtreeIfNeeded()
+        precondition(list.numberOfRows == 4)
+        for index in 0..<list.numberOfRows {
+            let row = list.view(atColumn: 0, row: index, makeIfNecessary: true) as! NSStackView
+            let label = row.arrangedSubviews.last as! NSTextField
+            let longName = [".dmg", ".txt"].contains { label.stringValue.hasSuffix($0) }
+            precondition((label.frame.width >= label.intrinsicContentSize.width) == (fit || !longName))
+        }
+    }
+    checkNames(fit: false)
+    let initialColumn = list.tableColumns[0].width
     let initial = editor.sidebar.frame.width
     // Exercise AppKit's actual divider tracking slightly outside the visible hairline.
     let point = NSPoint(x: editor.sidebar.frame.maxX + 4, y: split.bounds.midY)
@@ -317,23 +336,33 @@ private func checkSidebar(_ editor: Editor, _ folder: URL) {
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
             context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
+    let distance: CGFloat = 220
     let down = mouse(.leftMouseDown, 0)
-    NSApp.postEvent(mouse(.leftMouseUp, 100), atStart: true)
-    NSApp.postEvent(mouse(.leftMouseDragged, 100), atStart: true)
+    NSApp.postEvent(mouse(.leftMouseUp, distance), atStart: true)
+    NSApp.postEvent(mouse(.leftMouseDragged, distance), atStart: true)
     split.mouseDown(with: down)
     content.layoutSubtreeIfNeeded()
+    checkNames(fit: true)
+    precondition(abs(list.tableColumns[0].width - initialColumn - distance) < 1)
     let expanded = editor.sidebar.frame.width
-    precondition(abs(expanded - initial - 100) < 1)
+    precondition(abs(expanded - initial - distance) < 1)
     precondition(editor.snapshot.int("sidebarWidth") == Int(expanded))
     editor.showFolder(nil)
     editor.showFolder(folder)
     content.layoutSubtreeIfNeeded()
+    checkNames(fit: true)
     precondition(editor.sidebar.frame.width == expanded)
+    editor.sidebar.refresh()
+    content.layoutSubtreeIfNeeded()
+    checkNames(fit: true)
+    editor.sidebar.scrollerStyle = .legacy
     split.setPosition(1, ofDividerAt: 0)
     content.layoutSubtreeIfNeeded()
+    checkNames(fit: false)
     precondition(editor.sidebar.frame.width >= 160 && editor.sidebar.frame.width < initial)
     precondition(editor.sidebar.documentView!.frame.width <= editor.sidebar.contentSize.width)
     split.setPosition(split.bounds.width, ofDividerAt: 0)
     content.layoutSubtreeIfNeeded()
+    checkNames(fit: true)
     precondition(editor.comparisonSplit.frame.width >= 320)
 }
